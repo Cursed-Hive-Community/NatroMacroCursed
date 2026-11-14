@@ -186,7 +186,7 @@ on its edge and one inside:
       over
 - [x] pre-glitter between ten and eleven minutes before the booster, and not
       while a glitter is still running
-- [x] the blue booster at 2660 of its 2700 second cooldown, and due again at
+- [x] the blue booster at 2670 of its 2700 second cooldown, and due again at
       once after a trip that found nothing to press
 - [x] the sticker stack past its timer, after a failure, and never twice inside
       a minute
@@ -313,11 +313,15 @@ the cooldown.
 
 ### Blue booster interrupt
 
-- [ ] the macro breaks off a gathering trip **40 seconds before** the 45 minute
-      cooldown is up (2660s), rather than waiting for the trip to end
+- [ ] the macro breaks off a gathering trip **30 seconds before** the 45 minute
+      cooldown is up (2670s), rather than waiting for the trip to end
 - [ ] it goes **straight from the field**, with no walk home and no convert on
-      the way - the forty seconds are the reset and the walk `loads`
-- [ ] it arrives as the booster becomes available instead of standing there
+      the way - the thirty seconds are the reset and the walk `loads`
+- [ ] it arrives as the booster becomes available instead of standing there.
+      `logs`, one install: leaving at 2660s, 96 trips of 163 found nothing
+      to press and went round again; with 2670s set by hand there, 1 of 38.
+      The reset and the walk took 26 to 43 s. Not yet seen with this
+      repository's own 2670
 - [ ] pressing it starts a fresh lease owed its own renewal
 - [ ] a trip that found no booster to press - it arrived early - goes again
       **at once** and lands on it (`ext_blueBoosterFailed`); it used to wait

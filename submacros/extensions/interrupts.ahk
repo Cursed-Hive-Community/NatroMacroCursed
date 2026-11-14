@@ -10,9 +10,9 @@
 ;boost on a schedule, so the macro leaves for it the moment the cooldown is
 ;nearly up.
 ;
-;Nearly, rather than exactly: the walk there takes longer than the forty seconds
-;this leaves early, so arriving as it comes off cooldown beats arriving and
-;standing about. 2660 is DefinetlyNotRay's measured value.
+;Nearly, rather than exactly: the reset and the walk there take about half a
+;minute, so the macro leaves that much early and arrives as it comes off
+;cooldown.
 ext_blueBoosterReady() {
 	global BlueBoosterInterruptCheck, LastBlueBoostUse
 
@@ -21,12 +21,19 @@ ext_blueBoosterReady() {
 	return ext_blueBoosterDueAt(nowUnix() - ((LastBlueBoostUse = "") ? 0 : LastBlueBoostUse))
 }
 
-;Forty seconds before the forty-five minute cooldown is up, which is roughly
-;how long the walk takes. Its own function so the number is asserted rather
-;than trusted - 2660 is a measured value and a typo in it would cost a boost an
-;hour without ever looking wrong.
+;Thirty seconds before the forty-five minute cooldown is up. Its own function
+;so the number is asserted rather than trusted - a typo in it would cost a
+;boost an hour without ever looking wrong.
+;
+;It was forty seconds, DefinetlyNotRay's value, and on a real install that was
+;too early more often than not: the reset and the walk took 26 to 43 seconds,
+;35 at the median, so 96 trips of 163 found nothing to press and went round
+;again - another 35 seconds each. Leaving ten seconds later, as that install's
+;owner then set it, 37 trips of 38 pressed it at the first go, and the one that
+;did not had arrived after the cooldown. Arriving a little late costs those
+;seconds; arriving a little early costs a whole second trip.
 ext_blueBoosterDueAt(sinceUse) {
-	return (sinceUse >= 2660)
+	return (sinceUse >= 2670)
 }
 ;The booster was pressed. Start the clock again, and start a fresh boost lease
 ;with it - this is a new boost, so it is owed a renewal of its own.
@@ -42,7 +49,7 @@ ext_blueBoosterUsed() {
 	return 1
 }
 ;The trip found no booster to press. Nearly always that is a trip which left
-;early and arrived before the cooldown was up - which is what leaving forty
+;early and arrived before the cooldown was up - which is what leaving thirty
 ;seconds early does whenever the walk is quick - so the booster comes up within
 ;the minute and the next trip lands on it. So it is due again at once, which is
 ;DefinetlyNotRay's own repair: the next trip leaves straight away.

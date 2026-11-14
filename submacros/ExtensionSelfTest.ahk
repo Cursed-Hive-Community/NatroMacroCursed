@@ -133,14 +133,15 @@ PreG(630, 901, 1, "pre-glitter: a glitter that has just run out")
 
 ;--- the blue booster -------------------------------------------------------
 ;
-;2660 of the 2700 second cooldown, so the walk finishes as it comes up rather
+;2670 of the 2700 second cooldown, so the walk finishes as it comes up rather
 ;than the macro arriving and standing there. A measured value: a typo in it
 ;costs a boost an hour and never looks wrong.
 Blue(sinceUse, want, what) {
 	Expect(ext_blueBoosterDueAt(sinceUse), want, what)
 }
-Blue(2659, 0, "blue booster: one second early")
-Blue(2660, 1, "blue booster: exactly on time")
+Blue(2660, 0, "blue booster: forty seconds before, which a real install showed is too early")
+Blue(2669, 0, "blue booster: one second early")
+Blue(2670, 1, "blue booster: exactly on time")
 Blue(5000, 1, "blue booster: long overdue")
 ;A trip that found no booster to press arrived early, and the cooldown ends
 ;within the minute. It is due again at once, so the next trip leaves straight
