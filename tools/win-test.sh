@@ -50,6 +50,8 @@ COVER_sockettest="submacros/SocketSelfTest.ahk lib/Socket.ahk"
 COVER_fleettest="submacros/FleetSelfTest.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/Fleet.ahk"
 COVER_background="submacros/background.ahk submacros/extensions/guidshots.ahk submacros/extensions/passives.ahk submacros/extensions/guidread.ahk"
 COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk"
+# the real background.ahk, started as natro_macro starts it, with no Roblox
+COVER_guidreadtest="submacros/GuidReadSelfTest.ahk submacros/background.ahk submacros/extensions/guidread.ahk submacros/extensions/passives.ahk submacros/extensions/guidshots.ahk"
 COVER_passivetest="submacros/PassiveSelfTest.ahk submacros/extensions/passives.ahk"
 COVER_exttest="submacros/ExtensionSelfTest.ahk lib/FleetHop.ahk lib/FleetProtocol.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/extensions/boostlease.ahk submacros/extensions/interrupts.ahk submacros/extensions/blender.ahk"
 # the bench runs its own wiring check - tools/bench-selfcheck.txt, which the
@@ -64,11 +66,11 @@ COVER_uidump="submacros/FleetUiDump.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib
 COVER_election="submacros/FleetElectionTest.ahk submacros/FleetMacroStub.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetRoster.ahk lib/FleetServers.ahk lib/FleetHop.ahk submacros/Fleet.ahk submacros/extensions/fleet.ahk submacros/extensions/fleetstate.ahk"
 
 # entry point -> coverage var
-ENTRY_FILES="submacros/natro_macro.ahk:COVER_natro submacros/Fleet.ahk:COVER_fleet submacros/SocketSelfTest.ahk:COVER_sockettest submacros/FleetSelfTest.ahk:COVER_fleettest submacros/ExtensionSelfTest.ahk:COVER_exttest submacros/FleetBench.ahk:COVER_bench submacros/FleetUiDump.ahk:COVER_uidump submacros/PassiveSelfTest.ahk:COVER_passivetest submacros/background.ahk:COVER_background submacros/NoticeSelfTest.ahk:COVER_noticetest submacros/FleetMacroStub.ahk:COVER_election submacros/FleetElectionTest.ahk:COVER_election"
+ENTRY_FILES="submacros/natro_macro.ahk:COVER_natro submacros/Fleet.ahk:COVER_fleet submacros/SocketSelfTest.ahk:COVER_sockettest submacros/FleetSelfTest.ahk:COVER_fleettest submacros/ExtensionSelfTest.ahk:COVER_exttest submacros/FleetBench.ahk:COVER_bench submacros/FleetUiDump.ahk:COVER_uidump submacros/PassiveSelfTest.ahk:COVER_passivetest submacros/background.ahk:COVER_background submacros/NoticeSelfTest.ahk:COVER_noticetest submacros/GuidReadSelfTest.ahk:COVER_guidreadtest submacros/FleetMacroStub.ahk:COVER_election submacros/FleetElectionTest.ahk:COVER_election"
 # self-test -> name:script:diagfile:coverage var[:argument]
 # the fifth field is an argument the script takes before /quiet - only the
 # bench has one, because only the bench is driven by a file of commands
-TEST_SPECS="socket:submacros/SocketSelfTest.ahk:socket_diag.txt:COVER_sockettest fleet:submacros/FleetSelfTest.ahk:fleet_diag.txt:COVER_fleettest extensions:submacros/ExtensionSelfTest.ahk:extension_diag.txt:COVER_exttest bench:submacros/FleetBench.ahk:fleet_bench.txt:COVER_bench:tools/bench-selfcheck.txt passives:submacros/PassiveSelfTest.ahk:passive_diag.txt:COVER_passivetest notices:submacros/NoticeSelfTest.ahk:notice_diag.txt:COVER_noticetest election-one-pc:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election election-two-pcs:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election:two"
+TEST_SPECS="socket:submacros/SocketSelfTest.ahk:socket_diag.txt:COVER_sockettest fleet:submacros/FleetSelfTest.ahk:fleet_diag.txt:COVER_fleettest extensions:submacros/ExtensionSelfTest.ahk:extension_diag.txt:COVER_exttest bench:submacros/FleetBench.ahk:fleet_bench.txt:COVER_bench:tools/bench-selfcheck.txt passives:submacros/PassiveSelfTest.ahk:passive_diag.txt:COVER_passivetest notices:submacros/NoticeSelfTest.ahk:notice_diag.txt:COVER_noticetest guidread:submacros/GuidReadSelfTest.ahk:guidread_diag.txt:COVER_guidreadtest election-one-pc:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election election-two-pcs:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election:two"
 
 # every owned file, for the full-run default
 ALL_FILES=(
@@ -82,6 +84,7 @@ ALL_FILES=(
   submacros/background.ahk submacros/extensions/guidshots.ahk submacros/extensions/guidread.ahk
   lib/FleetHop.ahk
   submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk
+  submacros/GuidReadSelfTest.ahk
   submacros/FleetMacroStub.ahk submacros/FleetElectionTest.ahk
 )
 

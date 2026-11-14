@@ -42,7 +42,7 @@ OWNED = (["submacros/natro_macro.ahk",
           "submacros/ExtensionSelfTest.ahk",
           "submacros/FleetBench.ahk", "submacros/FleetUiDump.ahk",
           "submacros/PassiveSelfTest.ahk", "submacros/background.ahk",
-          "submacros/NoticeSelfTest.ahk",
+          "submacros/NoticeSelfTest.ahk", "submacros/GuidReadSelfTest.ahk",
           "submacros/FleetMacroStub.ahk", "submacros/FleetElectionTest.ahk"]
          + sorted(glob.glob("submacros/extensions/*.ahk")))
 

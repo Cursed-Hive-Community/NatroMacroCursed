@@ -530,8 +530,21 @@ extension self-test; nothing acts on them yet.
       fleet's servers, and the coordinator places it `loads`
 - [ ] a reconnect that lands in a fallback or public server reports none of
       the fleet's, and the coordinator leaves that account alone `loads`
+- [x] the star reader is on for an account that is a guid when the macro
+      starts, and for one made a guid while it runs; off for any other. It
+      was never on for the first, which is every start but the first: a
+      friend's guids were sent to the reserve and stayed there. `wire`,
+      `GuidReadSelfTest` runs the real `background.ahk` with no Roblox, red
+      first. That `natro_macro` passes the role when it starts
+      `background.ahk` is `loads` only
 - [ ] on a guid, background.ahk reads the star every five seconds and the
       coordinator sees CHARGE once two reads agree `loads`
+- [ ] a star not read for a minute is said in `fleet_macro.log`, with why
+      (`unseen`, `unread charge`, `unread cooldown`, `unread error`), and the
+      strip that was searched is kept as `settings\guid_read_missed_N.png`
+      `loads`
+- [ ] a guid whose reader says nothing for two minutes has it switched on
+      again, and the log says so `loads`
 - [ ] the landing notice reaches the coordinator as GUIDING with the field,
       and nothing is typed in the chat `loads`
 - [ ] a guid in the reserve at the threshold cuts its gather short and waits

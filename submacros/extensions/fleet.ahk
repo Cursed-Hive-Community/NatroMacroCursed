@@ -772,12 +772,33 @@ ext_fleetOnMove(frame) {
 ;the row, a moment of loading - says nothing, and the last count stands: a
 ;guid ready to fire in the main is sent back to the reserve the moment its
 ;charge drops below the threshold.
+;
+;It is written down all the same, once it has lasted a minute: a star that is
+;never read leaves the guid in the reserve for good - to the fleet it is never
+;ready - and that is otherwise silent. A read is written when it is the first,
+;when the star goes from charging to cooldown or back, and after such a miss.
 ext_fleetSayCharge(text) {
-	global ext_fleetSock, ext_fleetMyCharge
+	global ext_fleetSock, ext_fleetMyCharge, ext_fleetChargeHeard
+	static kind := "", missedSince := 0, told := 0
 	local p := StrSplit(text, " ")
 
-	if ((p[1] != "charge") && (p[1] != "cooldown"))
+	ext_fleetChargeHeard := nowUnix()
+	if (p[1] = "nowindow")
 		return 0
+	if ((p[1] != "charge") && (p[1] != "cooldown")) {
+		if !missedSince
+			missedSince := nowUnix()
+		if (!told && (nowUnix() - missedSince >= 60)) {
+			told := 1
+			ext_fleetProblem("this guid's guiding star has not been read for a minute (" text
+				. ") - the fleet takes it for not ready. What was looked at is kept in"
+				. " settings\guid_read_missed_N.png")
+		}
+		return 0
+	}
+	if (told || (p[1] != kind))
+		ext_fleetNote("guiding star read: " text)
+	kind := p[1], missedSince := 0, told := 0
 	ext_fleetMyCharge := (p[1] = "charge" && p.Length >= 2) ? fleet_Num(p[2]) : 0
 	if ext_fleetSock
 		sock_SendLine(ext_fleetSock, fleet_Frame("CHARGE", Map("tokens", ext_fleetMyCharge)))
@@ -790,6 +811,35 @@ ext_fleetSayGuiding(field) {
 	ext_fleetNote("this account's guiding star landed on " field)
 	if ext_fleetSock
 		sock_SendLine(ext_fleetSock, fleet_Frame("GUIDING", Map("field", field, "left", 600)))
+}
+;A guid whose reader says nothing at all. background.ahk speaks every five
+;seconds on a guid, whatever it saw, so two minutes of silence while it runs
+;is a reader that is off - which is how a guid's star went unread for as long
+;as the macro ran (see GuidRead in background.ahk). It is switched on again
+;from here, and said. Called on every beat.
+ext_fleetGuidQuiet() {
+	global ext_fleetMyRole, ext_fleetChargeHeard
+	static since := 0, told := 0
+	local running
+
+	DetectHiddenWindows 1
+	running := WinExist("background.ahk ahk_class AutoHotkey")
+	DetectHiddenWindows 0
+	if ((ext_fleetMyRole != "guid") || !running) {
+		since := 0, told := 0
+		return 0
+	}
+	if !since
+		since := nowUnix()
+	if (nowUnix() - Max(since, ext_fleetChargeHeard) < 120) {
+		told := 0
+		return 0
+	}
+	PostSubmacroMessage("background", 0x5554, 8, 1)
+	if !told
+		told := ext_fleetProblem("this account is a guid and nothing has read its guiding"
+			. " star for two minutes - the reader was switched on again")
+	return 1
 }
 ;Is this guid stopped at its threshold, waiting for a seat in the main? Only
 ;out of the main - the reserve, or a server that is none of the fleet's, only with the hop on, and only while the fleet is there: a
@@ -1314,6 +1364,7 @@ ext_fleetBeat() {
 	} else if !ext_fleetTurnedAway
 		;turned away, it knocks again on the backoff's clock and no other
 		ext_fleetConnect()
+	ext_fleetGuidQuiet()
 }
 
 ;Reconnect later rather than in a tight loop. The delay grows to a minute so a

@@ -71,6 +71,9 @@ ext_fleetCoordPid := 0
 ;this guid's guiding star charge as background.ahk last read it, -1 for
 ;unknown - see ext_fleetSayCharge
 ext_fleetMyCharge := -1
+;when background.ahk last said anything about the star, read or not - see
+;ext_fleetGuidQuiet
+ext_fleetChargeHeard := 0
 ;the server link the fleet has sent this account to, for the next reconnect -
 ;see ext_fleetOnMove
 ext_fleetJoinLink := ""

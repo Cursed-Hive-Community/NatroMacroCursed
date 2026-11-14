@@ -263,6 +263,15 @@ Never run, and switched off in every log. Read only.
   one too high leaves every guid waiting, with no warning.
 - **G4.** The charge reader refuses 3 labelled timers in 32. A charge not
   read counts as not ready, which fails safe.
+- **G5, fixed on 14 November.** A friend ran the hop: his guids went to the
+  reserve and stayed. The star reader was switched on only when an account's
+  role changed, and the role is known before `background.ahk` is started,
+  so on every start but the first it was off. No charge and no landing
+  reached the coordinator, which takes such a guid for not ready. Found by
+  reading; `GuidReadSelfTest` now runs the real `background.ahk`. His logs
+  were not seen, so another cause on top of this one is not ruled out: a
+  star that is not read is now written in `fleet_macro.log` with the reason
+  and a capture.
 
 # Open: stock Natro and the extensions
 

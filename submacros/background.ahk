@@ -51,8 +51,12 @@ ConvertBalloon := A_Args[10]
 NightMemoryMatchCheck := A_Args[11]
 ;LastNightMemoryMatch := A_Args[12] not in use
 GuidDataShots := (A_Args.Length >= 13) ? A_Args[13] : 0
-;set by natro_macro when the fleet says this account is a guid - see ext_guidRead
-GuidRead := 0
+;whether the fleet says this account is a guid - see ext_guidRead. Given at
+;the start, and set again by natro_macro if the role changes. It used to be
+;set only on a change, and the role is known - from this machine's roster -
+;before this script exists: the message went nowhere, so the star of a guid
+;that had been set up before the macro was started was never read at all.
+GuidRead := (A_Args.Length >= 14) ? A_Args[14] : 0
 
 pToken := Gdip_Startup()
 bitmaps := Map(), bitmaps.CaseSense := 0
