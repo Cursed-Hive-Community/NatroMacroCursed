@@ -292,6 +292,63 @@ With extensions on, from the logs:
   holds the avatar and a white, decorated hive floor (h184 s9 v78), not
   honeycomb. It does not explain an install where it happens every time.
 
+# A third install: one account, no fleet
+
+Added on 16 November. The user's own install named "Jchaipas25bee Red":
+one account in public servers, the fleet off, every Ray's extension off.
+It runs the paper planter, Planters+, the Blender on Tropical Drinks with
+a wait, Mondo on Kill and the Stump Snail. Its debug log covers 2 October
+to 16 November; it ran this branch from 29 October and its code was
+exactly `ec2d3e8`, with no change of its own. One pattern was new to the
+repository (`nyxiizpine`, added).
+
+Fixed, one commit each:
+
+| Commit | Fault | Evidence |
+|---|---|---|
+| `99c3451` | Trips cut short for a planter held for Mondo | logs |
+| `cad30cb` | A boss's amulet choice unseen in the new font | logs, wire |
+| `f2f88f3` | Pictures meant to explain two failures | logs |
+
+- **Planter held for Mondo.** From :55 to :00 the planter round waits for
+  Mondo (`fe68f06`), but the gather loop still ended a trip for it: 94
+  trips cut short, none before that commit.
+- **Amulet choice.** A Stump Snail died on 11 November and nothing saw
+  it. In five days the macro went back to the stump 271 times and fought
+  nothing for fifteen minutes 26 times.
+- **Pictures.** The hive check's capture was overwritten by expected
+  misses. A paper planter could not be placed for seven hours on 15
+  November, once with the planter in the ground, until the macro was
+  restarted; the cause is not known, and the screen is now kept.
+
+Ruled out: Windows OCR running for hours. 8000 reads of the planter
+notice in one process in the VM, none wrong, nothing growing.
+
+Seen and not changed:
+
+- **R1.** With the amulet setting on Do Nothing the choice stays open,
+  and the next snail fight takes it for a kill at once. Stock behaviour.
+  That install's choice from 11 November is still open.
+- **R2.** A snail not found is retried in 30 minutes, not the two hours
+  its comment says: the second pass of the loop overwrites the time.
+  Stock Natro, identical on `main`.
+- **R3.** The hive camera check rejected the honeycomb at h 39 to 40,
+  s 90, v 89 to 91: brighter than its ceiling of 85. The other warnings
+  (h 249 to 260, s 3 to 5) are the avatar on a white floor, B4 again.
+- **R4.** Stat Monitor's honey filter accepted a truncated reading twice
+  in 1093 minutes - "72321" for 72,321 billion, read the same two
+  minutes running - so a graph dips for a minute.
+- **R5.** Tunnel Bear found 5 times in 125 trips since 6 November, King
+  Beetle unlooted until 12 November: their kill notices are among the 16
+  pictures of text not yet moved to OCR (`TESTING.md`).
+- **R6.** The paper planter's growth bar unread at the first try 7 times
+  on 16 November; the next try, a minute later, read it each time.
+
+Working as meant: the Blender visits twice and then waits nine hours,
+which is the wait set on that slot (550 minutes). Its two self-test
+reports on that PC (socket and fleet, failing) are from early October
+builds, fixed since.
+
 # What the user needs to decide
 
 1. S1 and S2: mutual proof of the secret. Changes the protocol; an older
