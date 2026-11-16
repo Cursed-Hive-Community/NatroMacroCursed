@@ -13058,7 +13058,7 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		; 		break
 		; }
 		
-		if nm_ConfirmAtHive()
+		if nm_ConfirmAtHive(1)
 		{
 			if (nm_SetHiveCameraDirection() > 0)
 			{
@@ -13067,7 +13067,7 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 			}
 		}
 		else
-			nm_setStatus("Warning", "Hive prompt not found after reset " A_Index " (see tools\OCR_debug\hive_fail.png)")
+			nm_setStatus("Warning", "Hive prompt not found after reset " A_Index " (see tools\OCR_debug\hive_fail.png and hive_fail_window.png)")
 
 		; Dully's Hivecheck for if we spawn at baseplate
 
@@ -13149,7 +13149,7 @@ nm_HealthBar()
 
     return grey > 20
 }
-nm_ConfirmAtHive(){
+nm_ConfirmAtHive(dump := 0){
 	; offsetY was never set in this function (an unset variable, silenced by #Warn VarUnset Off and the
 	; error handler), so the check area ignored the GUI offset and the window's position: it only lined up
 	; for fullscreen Roblox with offset 0, and missed the prompt for everyone else -> endless resets
@@ -13161,10 +13161,17 @@ nm_ConfirmAtHive(){
 		Gdip_DisposeImage(pBMScreen)
 		return 1
 	}
-	; keep a snapshot of what was checked (at most once a minute) for diagnosing reset loops
+	; keep a snapshot of what was checked (at most once a minute) for diagnosing reset loops - only when the
+	; caller asks (a reset that should have landed at the hive): nm_findHiveSlot misses on purpose while it
+	; walks along the hives, and its pictures overwrote the one that mattered. The whole window is kept too,
+	; because the strip alone cannot show why the prompt is not there.
 	static lastDump := 0
-	if (A_TickCount - lastDump > 60000)
+	if (dump && (A_TickCount - lastDump > 60000)) {
 		lastDump := A_TickCount, nm_OCR_SaveDebug(pBMScreen, 0, "hive_fail")
+		Gdip_DisposeImage(pBMScreen)
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+		nm_OCR_SaveDebug(pBMScreen, 0, "hive_fail_window")
+	}
 	Gdip_DisposeImage(pBMScreen)
 	return 0
 }
@@ -24013,7 +24020,10 @@ ba_placeCoconutPaper(atSpot := 0){
 			}
 		}
 	}
-	nm_setStatus("Error: Unable to place", "Paper Planter (Coconut)")
+	;What was on screen is kept: on one install this went on for seven hours,
+	;once with the planter in the ground all along, and nothing could say why -
+	;the game's notice, or something sitting over the corner it appears in
+	nm_setStatus("Error: Unable to place", "Paper Planter (Coconut)" ba_dumpProShopScreen("place", 1))
 	return 0
 }
 ;The Pro Shop stands just past the normal memory match, so the trip is composed

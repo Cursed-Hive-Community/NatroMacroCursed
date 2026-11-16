@@ -333,7 +333,7 @@ nm_OCR_SaveDebug(pBM, result, name) {
 			for word in result.Words
 				txt .= word.Text "  (x" Round(word.x) " y" Round(word.y) ")`n"
 		} else
-			txt .= "(OCR did not run)`n"
+			txt .= "(not recorded: the caller kept the picture only)`n"
 		f := FileOpen(dir "\" name ".txt", "w"), f.Write(txt), f.Close()
 	}
 }

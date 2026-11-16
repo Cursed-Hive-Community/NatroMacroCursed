@@ -478,6 +478,19 @@ game here.
       sends `settings\hive_debug_view.png`, the frame the honeycomb should
       have been in `loads`
 - [ ] `tools\OCR_Test.ahk` reports what OCR sees on a running game `loads`
+- [ ] a reset that does not find the hive prompt keeps
+      `tools\OCR_debug\hive_fail.png` and the whole window as
+      `hive_fail_window.png`, and nothing else overwrites them: the walk
+      along the hives used to, so the one capture of the Red install showed
+      a field, not the failure `loads`
+- [ ] a paper planter that could not be placed keeps the screen as
+      `settings\proshop_debug_place.png` and sends it with the error
+      `loads`. `logs`: on 15 November that install failed 17 times in seven
+      hours, one of them with the planter placed all along, until the macro
+      was restarted. Windows OCR running for hours does not explain it: 8000
+      reads of the same notice in the VM, none wrong, no handle or memory
+      growing. A Windows notification over the lower right corner might,
+      and one was on a capture of the day before; not proven
 - [ ] the Auto-Jelly rewrite (@definetlynotray), taken whole from the same
       zip: it runs as its own generated script, which /Validate of
       natro_macro checks only as a string - nothing has parsed or run the
