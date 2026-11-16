@@ -136,3 +136,39 @@ ext_blenderButtonColour(argb) {
 		return "busy"
 	return ""
 }
+
+;The amulet choice a boss leaves on screen: Keep Old on a red button, Replace
+;on a green one beside it. Natro found it by a picture of the words "Keep Old",
+;and the new font broke it. On one install a Stump Snail was killed on 11
+;November and nothing saw it die: the macro fought on to its time limit, then
+;went back to the stump every half hour for five days, twice a visit.
+;
+;The buttons are flat colours, as exact as the health bar's, so they are
+;looked for first. That is cheap enough for the snail fight, which asks twenty
+;times a second. Only a red block with a green one to its right on the same
+;row is then read, for the word Replace, so no other red and green on screen
+;passes for it.
+;
+;pBM is what nm_AmuletPrompt captures; keep and replace are set to a point
+;near the top left of each button, as "x,y" in pBM.
+ext_amuletPromptIn(pBM, &keep := "", &replace := "") {
+	static pRed := 0, pGreen := 0
+	local G, k, r, kx, ky
+
+	if !pRed {
+		pRed := Gdip_CreateBitmap(16, 4), G := Gdip_GraphicsFromImage(pRed)
+		Gdip_GraphicsClear(G, 0xffc9271c), Gdip_DeleteGraphics(G)
+		pGreen := Gdip_CreateBitmap(16, 4), G := Gdip_GraphicsFromImage(pGreen)
+		Gdip_GraphicsClear(G, 0xff1b772b), Gdip_DeleteGraphics(G)
+	}
+	if (Gdip_ImageSearch(pBM, pRed, &k, , , , , 8) != 1)
+		return 0
+	kx := Integer(StrSplit(k, ",")[1]), ky := Integer(StrSplit(k, ",")[2])
+	if (Gdip_ImageSearch(pBM, pGreen, &r, kx + 16, Max(0, ky - 10)
+		, Min(Gdip_GetImageWidth(pBM), kx + 400), Min(Gdip_GetImageHeight(pBM), ky + 60), 8) != 1)
+		return 0
+	if !nm_OCRFindWord(pBM, "Replace")
+		return 0
+	keep := k, replace := r
+	return 1
+}

@@ -29,6 +29,7 @@ OnError(SelfTestError)
 
 #Include "%A_ScriptDir%\..\lib"
 #Include "Gdip_All.ahk"
+#Include "Gdip_ImageSearch.ahk"
 #Include "Roblox.ahk"
 #Include "%A_ScriptDir%\extensions\notices.ahk"
 
@@ -83,6 +84,31 @@ if (nm_OCR_Language() = "") {
 		got := seen.button " " seen.open
 		Check(got = want, name ".png read as '" got "', wanted '" want "'")
 	}
+	;amulet.png is the strip nm_AmuletPrompt captures, from a user's screen with
+	;a Diamond Shell Amulet left to choose. Keep Old spans 118-278 by 598-645,
+	;Replace 298-458 on the same rows: a click 10 px in from the point found
+	;must land on the button. The others have no amulet choice - blender_busy
+	;has a red button of the same colour, and nothing beside it.
+	pBM := Gdip_CreateBitmapFromFile(shots "\amulet.png")
+	keep := replace := ""
+	found := ext_amuletPromptIn(pBM, &keep, &replace)
+	Gdip_DisposeImage(pBM)
+	Check(found && OnButton(keep, 118, 278) && OnButton(replace, 298, 458)
+		, "amulet.png: the choice is seen, Keep Old at " keep ", Replace at " replace)
+	for name in ["nothing", "already", "blender_busy", "blender_done", "blender_none"] {
+		pBM := Gdip_CreateBitmapFromFile(shots "\" name ".png")
+		found := ext_amuletPromptIn(pBM)
+		Gdip_DisposeImage(pBM)
+		Check(!found, name ".png: no amulet choice")
+	}
+}
+
+;Is "x,y" plus ten pixels inside the button that spans x1 to x2, rows 598-645?
+OnButton(pos, x1, x2) {
+	local p := StrSplit(pos, ",")
+	if (p.Length != 2)
+		return 0
+	return (p[1] + 10 >= x1) && (p[1] + 10 <= x2) && (p[2] + 10 >= 598) && (p[2] + 10 <= 645)
 }
 
 Report()

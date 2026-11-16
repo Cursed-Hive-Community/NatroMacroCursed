@@ -13399,7 +13399,12 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 
 	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
 
+	; the picture is the old font's "Keep Old"; when it fails, the two buttons are looked for (ext_amuletPromptIn)
 	if (Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1)
+		rpos := (SubStr(pos, 1, InStr(pos, ",")-1)+180) "," SubStr(pos, InStr(pos, ",")+1)
+	else if !ext_amuletPromptIn(pBMScreen, &pos, &rpos)
+		pos := ""
+	if (pos != "")
 	{
 		switch decision, 0
 		{
@@ -13411,7 +13416,7 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 			{
 				MouseMove windowX+350, windowY+offsetY+100
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1)
+				if ((Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1) || ext_amuletPromptIn(pBMScreen, &pos))
 				{
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)+10, windowY+SubStr(pos, InStr(pos, ",")+1)+10, 5
 					Sleep 200
@@ -13423,7 +13428,7 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 			return 1
 
 			case "replace",2:
-			MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)+190, windowY+SubStr(pos, InStr(pos, ",")+1)+10, 5
+			MouseMove windowX+windowWidth//2-250+SubStr(rpos, 1, InStr(rpos, ",")-1)+10, windowY+SubStr(rpos, InStr(rpos, ",")+1)+10, 5
 			Click
 			Gdip_DisposeImage(pBMScreen)
 			Loop 25

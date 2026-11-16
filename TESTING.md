@@ -453,6 +453,17 @@ game here.
       OCR in the VM)
 - [ ] the paper planter placed once and reported Placed, in the game
       `loads`
+- [x] the amulet choice a boss leaves (Keep Old, Replace) seen by its two
+      buttons and the word Replace, on a user's capture of a Diamond Shell
+      Amulet; five captures without one are not taken for it `wire`
+      (NoticeSelfTest). Natro's own picture of "Keep Old" misses that
+      capture even at a tolerance of 30 `wire`, red first
+- [ ] a Stump Snail, King Beetle or Ant amulet seen in the game, the boss
+      counted as killed, and Keep Old clicked when that is the setting
+      `loads`. `logs`: a snail killed on 11 November on the Red install
+      went unseen; the macro went back to the stump 271 times in the five
+      days after, and fought for fifteen minutes 26 times with no health
+      bar ever read. The amulet picture was not in the list below
 - [ ] 16 more pictures of text Natro searches for, probably broken the same
       way and not yet looked at: the kill notices (King, Tunnel, Mondo,
       Werewolf, Rhino, Mantis, Spider, Scorpion, Ladybug, Crab, Chick dead
