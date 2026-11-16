@@ -18922,17 +18922,22 @@ nm_GoGather(){
 						nm_PlanterTimeUpdate(FieldName, 0)
 						MPlanterGatherDetectionTime := nowUnix()
 					}
-					;interrupt if
-					if (((nowUnix() >= PlanterHarvestTime1) && (eligible.Has(1))) || ((nowUnix() >= PlanterHarvestTime2) && (eligible.Has(2))) || ((nowUnix() >= PlanterHarvestTime3) && (eligible.Has(3)))) {
+					;interrupt if - not from :55 to :00, when the planter round is held
+					;for Mondo (ext_mondoErrandsPaused): the trip would end for nothing
+					if (!ext_mondoErrandsPaused() && (((nowUnix() >= PlanterHarvestTime1) && (eligible.Has(1))) || ((nowUnix() >= PlanterHarvestTime2) && (eligible.Has(2))) || ((nowUnix() >= PlanterHarvestTime3) && (eligible.Has(3))))) {
 						interruptReason := "Planter Harvest"
 						break
 					}
 				}
 				;Coconut (Paper) interrupt: the reserved planter comes due on its own
 				;schedule, and a gather session can run long enough to leave it sitting
-				;grown for the best part of an hour
+				;grown for the best part of an hour.
+				;Not from :55 to :00, when ba_planter is held for Mondo: the trip ended,
+				;the macro walked home, found the round held and came straight back, to
+				;be stopped again half a minute later - 94 times on one install, four
+				;in a row at worst, until Mondo took over.
 				if (!resident && CoconutPaperCheckInterrupt && ba_isReservedSlot(CoconutPaperSlot)
-					&& (PlanterField3 != "None") && (nowUnix() >= PlanterHarvestTime3)) {
+					&& (PlanterField3 != "None") && (nowUnix() >= PlanterHarvestTime3) && !ext_mondoErrandsPaused()) {
 					interruptReason := "Paper Planter"
 					break
 				}

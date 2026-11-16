@@ -371,6 +371,12 @@ Needs: Sticker Stack enabled in the Boost tab, where the timer and item live.
 - [ ] it runs for `MondoSecs` and goes home
 - [ ] a spawn that never appears is reported, not waited on for ever
 - [ ] it does nothing unless Mondo is set to **Buff**
+- [ ] from :55 to :00, while the planter round is held for Mondo, a gather
+      is not cut short for a planter that is due (the paper planter's
+      interrupt and Natro's manual planter one) `loads`. `logs`: on the
+      user's Red install, 94 trips were cut short in that window and
+      started again without the planter, four in a row at worst; none
+      before the hold existed
 
 Leaving at :59 is for **Buff** only, as in DefinetlyNotRay's version: a Kill
 macro is not sent early, but no longer walks home and converts before going.
