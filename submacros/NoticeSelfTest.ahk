@@ -95,6 +95,19 @@ if (nm_OCR_Language() = "") {
 	Gdip_DisposeImage(pBM)
 	Check(found && OnButton(keep, 118, 278) && OnButton(replace, 298, 458)
 		, "amulet.png: the choice is seen, Keep Old at " keep ", Replace at " replace)
+	;the name an answer from Discord is held to. amulet_lost.png is the same
+	;user's screen on 7 December, with the choice Roblox offers after a
+	;disconnection: its header ends near "amulet" too, and is not a name
+	pBM := Gdip_CreateBitmapFromFile(shots "\amulet.png")
+	got := ext_amuletNameIn(pBM)
+	Gdip_DisposeImage(pBM)
+	Check(nm_OCR_Norm(got) = "diamondshellamulet", "amulet.png: its name is read as '" got "'")
+	pBM := Gdip_CreateBitmapFromFile(shots "\amulet_lost.png")
+	found := ext_amuletPromptIn(pBM, &keep, &replace)
+	got := ext_amuletNameIn(pBM)
+	Gdip_DisposeImage(pBM)
+	Check(found && (nm_OCR_Norm(got) = "kingbeetleamulet")
+		, "amulet_lost.png: the choice after a disconnection is seen, named '" got "'")
 	for name in ["nothing", "already", "blender_busy", "blender_done", "blender_none"] {
 		pBM := Gdip_CreateBitmapFromFile(shots "\" name ".png")
 		found := ext_amuletPromptIn(pBM)

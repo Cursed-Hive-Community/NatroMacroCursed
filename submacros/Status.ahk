@@ -689,6 +689,25 @@ nm_status(status)
 	if (DebugLogEnabled = 1)
 		try log := FileOpen("settings\debug_log.txt", "a-d"), log.WriteLine(StrReplace(status, "`n", " - ")), logsize := log.Length, log.Close()
 
+	;An amulet choice left open (extensions\amulet.ahk): one message, kept at the
+	;bottom of the channel until the choice goes, with a ping the first time
+	;only. Not posted as a status of its own.
+	if (state = "Amulet")
+	{
+		status_buffer.RemoveAt(1)
+		if (discordCheck != 1)
+			return
+		if (SubStr(objective, 1, 6) = "open: ")
+			discord.Pin("**An amulet is waiting for your choice: " StrReplace(SubStr(objective, 7), '"') "**\n"
+				. (discordUIDCommands
+					? "Reply ``" commandPrefix "keep`` or ``" commandPrefix "replace``: it is clicked at once."
+					: "Choose in the game: answering from Discord needs a command whitelist (discordUIDCommands).")
+				, 16776960, discordUID ? ("<@" discordUID ">") : "")
+		else
+			discord.Unpin()
+		return
+	}
+
 	; send to discord
 	if (discordCheck = 1)
 	{
@@ -1337,7 +1356,12 @@ nm_command(command)
 
 		case "keep":
 		DetectHiddenWindows 1
-		if WinExist("natro_macro ahk_class AutoHotkey")
+		;Choosing somebody's amulet is not for anybody who can see the channel:
+		;with no command whitelist, Natro takes commands from everyone, and this
+		;one is refused instead (the user's rule, 7 December).
+		if !discordUIDCommands
+			discord.SendEmbed("Amulet commands need a command whitelist (discordUIDCommands) - nobody may use them until one is set.", 16711731, , , , id)
+		else if WinExist("natro_macro ahk_class AutoHotkey")
 		{
 			try
 				result := SendMessage(0x5558, 1, , , , , , , 2000)
@@ -1350,6 +1374,12 @@ nm_command(command)
 
 				case 1:
 				discord.SendEmbed("Kept Old Amulet", 5066239, , , , id)
+
+				case 3:
+				discord.SendEmbed("Keeping the old amulet now.", 5066239, , , , id)
+
+				case 4:
+				discord.SendEmbed("Another amulet is on screen now - nothing was clicked. Look at the new message before answering.", 16711731, , , , id)
 
 				case 0:
 				discord.SendEmbed("No Keep/Replace prompt found!", 16711731, , , , id)
@@ -1364,7 +1394,9 @@ nm_command(command)
 
 		case "replace":
 		DetectHiddenWindows 1
-		if WinExist("natro_macro ahk_class AutoHotkey")
+		if !discordUIDCommands
+			discord.SendEmbed("Amulet commands need a command whitelist (discordUIDCommands) - nobody may use them until one is set.", 16711731, , , , id)
+		else if WinExist("natro_macro ahk_class AutoHotkey")
 		{
 			try
 				result := SendMessage(0x5558, 2, , , , , , , 2000)
@@ -1377,6 +1409,12 @@ nm_command(command)
 
 				case 1:
 				discord.SendEmbed("Replaced Amulet!", 5066239, , , , id)
+
+				case 3:
+				discord.SendEmbed("Replacing the amulet now.", 5066239, , , , id)
+
+				case 4:
+				discord.SendEmbed("Another amulet is on screen now - nothing was clicked. Look at the new message before answering.", 16711731, , , , id)
 
 				case 0:
 				discord.SendEmbed("No Keep/Replace prompt found!", 16711731, , , , id)

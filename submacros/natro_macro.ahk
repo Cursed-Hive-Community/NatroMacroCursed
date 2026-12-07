@@ -43,6 +43,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\extensions\interrupts.ahk"
 #Include "%A_ScriptDir%\extensions\blender.ahk"
 #Include "%A_ScriptDir%\extensions\notices.ahk"
+#Include "%A_ScriptDir%\extensions\amulet.ahk"
 #Include "%A_ScriptDir%\extensions\fleet.ahk"
 
 #Warn VarUnset, Off
@@ -119,7 +120,8 @@ OnMessage(0x5553, nm_setGlobalStr, 255)
 OnMessage(0x5555, nm_backgroundEvent, 255)
 OnMessage(0x5556, nm_sendHeartbeat)
 OnMessage(0x5557, nm_ForceReconnect)
-OnMessage(0x5558, nm_AmuletPrompt)
+; ?keep and ?replace from Discord, carried out at once - see extensions\amulet.ahk
+OnMessage(0x5558, ext_amuletAsked)
 OnMessage(0x5559, nm_FindItem)
 OnMessage(0x5560, nm_copyDebugLog)
 OnMessage(0x0020, nm_WM_SETCURSOR)
@@ -12442,10 +12444,13 @@ nm_Start(){
 		;a guid charged for its star waits at the hive for a seat in the main
 		if ext_fleetGuidWait()
 			continue
-		for i in priorityList
+		for i in priorityList {
+			;an amulet choice left open is said on Discord - see extensions\amulet.ahk
+			ext_amuletBetweenTasks()
 			;a fleet follower gathers and does nothing else
 			if !ext_fleetSkipsTask(i)
 				(%"nm_" i%)()
+		}
 	}
 	nm_planter() => (mp_Planter(),ba_planter())
 }
@@ -18826,6 +18831,12 @@ nm_GoGather(){
 
 			;high priority interrupts
 			if (Mod(A_Index, 5) = 1) { ; every 250ms
+				;an amulet chosen on Discord was clicked mid-trip, after letting go of
+				;the mouse this trip holds down - see extensions\amulet.ahk
+				if ext_amuletCutTrip(0) {
+					interruptReason := "Amulet chosen"
+					break
+				}
 				;the main moved, and a follower goes with it now rather than at
 				;the end of the trip - every second spent here is a second out of
 				;the main's field

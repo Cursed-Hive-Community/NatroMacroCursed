@@ -479,6 +479,19 @@ game here.
       went unseen; the macro went back to the stump 271 times in the five
       days after, and fought for fifteen minutes 26 times with no health
       bar ever read. The amulet picture was not in the list below
+- [x] an amulet's name is read from its window - "Diamond Shell Amulet", and
+      "King Beetle Amulet" under the header Roblox puts on the choice it
+      offers after a disconnection - on two of the user's captures `wire`
+      (NoticeSelfTest)
+- [ ] an amulet choice left open is said on Discord with one ping, in a
+      message kept at the bottom of the channel - posted again and the old
+      one deleted, four seconds after anything else is sent - until the
+      choice goes `loads`
+- [ ] ?keep and ?replace are refused while no command whitelist is set;
+      otherwise clicked at once, a gathering trip let go of the mouse and
+      cut short; refused, and the new amulet said, when the window shows
+      another amulet than the one the message named `loads` (Status.ahk and
+      lib\Discord.ahk validated too)
 - [ ] 16 more pictures of text Natro searches for, probably broken the same
       way and not yet looked at: the kill notices (King, Tunnel, Mondo,
       Werewolf, Rhino, Mantis, Spider, Scorpion, Ladybug, Crab, Chick dead

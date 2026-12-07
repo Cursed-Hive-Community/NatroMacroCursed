@@ -49,7 +49,7 @@ source "$CONFIG"
 # changed file selects every entry/test whose list contains it. Update these
 # when an #Include changes - nm-check.py's own file list is the full set.
 
-COVER_natro="submacros/natro_macro.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/extensions/boostlease.ahk submacros/extensions/interrupts.ahk submacros/extensions/blender.ahk submacros/extensions/fleet.ahk submacros/extensions/fleetstate.ahk lib/FleetHop.ahk"
+COVER_natro="submacros/natro_macro.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/extensions/boostlease.ahk submacros/extensions/interrupts.ahk submacros/extensions/blender.ahk submacros/extensions/fleet.ahk submacros/extensions/fleetstate.ahk lib/FleetHop.ahk submacros/extensions/notices.ahk submacros/extensions/amulet.ahk"
 COVER_fleet="submacros/Fleet.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk lib/FleetHop.ahk"
 COVER_sockettest="submacros/SocketSelfTest.ahk lib/Socket.ahk"
 COVER_fleettest="submacros/FleetSelfTest.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/Fleet.ahk"
@@ -89,6 +89,7 @@ ALL_FILES=(
   submacros/background.ahk submacros/extensions/guidshots.ahk submacros/extensions/guidread.ahk
   lib/FleetHop.ahk
   submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk
+  submacros/extensions/amulet.ahk
   submacros/GuidReadSelfTest.ahk
   submacros/FleetMacroStub.ahk submacros/FleetElectionTest.ahk
 )

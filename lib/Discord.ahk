@@ -7,6 +7,70 @@
 class discord
 {
 	static baseURL := "https://discord.com/api/v10/"
+	;One message kept at the bottom of the channel: posted again, and the old
+	;copy deleted, a few seconds after anything else is sent. Used for an
+	;amulet choice waiting for an answer (submacros\extensions\amulet.ahk).
+	static pinned := 0, pinning := 0, repinTimer := 0
+
+	static Pin(text, color, content := "")
+	{
+		this.Unpin()
+		this.pinned := {text: text, color: color, id: ""}
+		this.pinning := 1
+		try this.pinned.id := JSON.parse(this.SendEmbed(text, color, content))["id"]
+		this.pinning := 0
+	}
+
+	static Unpin()
+	{
+		if !IsObject(this.pinned)
+			return
+		if (this.pinned.id != "")
+			this.DeleteMessageAPI(this.pinned.id)
+		this.pinned := 0
+	}
+
+	;the copy goes up again without the ping: there was one, the first time
+	static Repin()
+	{
+		local old
+		if (!IsObject(this.pinned) || this.pinning)
+			return
+		old := this.pinned.id
+		this.pinning := 1
+		try this.pinned.id := JSON.parse(this.SendEmbed(this.pinned.text, this.pinned.color))["id"]
+		this.pinning := 0
+		if (old != "")
+			this.DeleteMessageAPI(old)
+	}
+
+	static DeleteMessageAPI(id, channel:="")
+	{
+		global webhook, bottoken, discordMode, MainChannelCheck, MainChannelID
+		if (!channel && (discordMode = 1))
+		{
+			if (MainChannelCheck = 1)
+				channel := MainChannelID
+			else
+				return -2
+		}
+		url := (discordMode = 0) ? (webhook "/messages/" id) : (this.BaseURL "/channels/" channel "/messages/" id)
+		try
+		{
+			wr := ComObject("WinHttp.WinHttpRequest.5.1")
+			wr.Option[9] := 2720
+			wr.Open("DELETE", url, 1)
+			if (discordMode = 1)
+			{
+				wr.SetRequestHeader("User-Agent", "DiscordBot (AHK, " A_AhkVersion ")")
+				wr.SetRequestHeader("Authorization", "Bot " bottoken)
+			}
+			wr.SetTimeouts(0, 60000, 120000, 30000)
+			wr.Send()
+			wr.WaitForResponse()
+			return wr.Status
+		}
+	}
 
 	static SendEmbed(message, color:=3223350, content:="", pBitmap:=0, channel:="", replyID:=0)
 	{
@@ -126,6 +190,14 @@ class discord
 			wr.SetTimeouts(0, 60000, 120000, 30000)
 			wr.Send(postdata)
 			wr.WaitForResponse()
+			;something else went out: the kept message goes back under it, once
+			;things have been quiet for a few seconds rather than after every line
+			if (IsObject(this.pinned) && !this.pinning)
+			{
+				if !this.repinTimer
+					this.repinTimer := ObjBindMethod(this, "Repin")
+				SetTimer this.repinTimer, -4000
+			}
 			return wr.ResponseText
 		}
 	}

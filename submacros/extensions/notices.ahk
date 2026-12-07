@@ -172,3 +172,25 @@ ext_amuletPromptIn(pBM, &keep := "", &replace := "") {
 	keep := k, replace := r
 	return 1
 }
+;The amulet's name in that window - "King Beetle Amulet" - or "" when it
+;cannot be read. It is what an answer from Discord is held to: an answer
+;given for one amulet must never click another. The window's own header,
+;"Claim amulet lost during disconnection?", also ends near the word, and is
+;not a name.
+ext_amuletNameIn(pBM) {
+	local invert, result, line, word, text, n
+
+	for invert in [0, 1] {
+		if !(result := nm_OCR_FromBitmap(pBM, 2, invert))
+			return ""
+		for line in result.Lines {
+			text := ""
+			for word in line.Words
+				text .= ((text = "") ? "" : " ") word.Text
+			n := nm_OCR_Norm(text)
+			if ((StrLen(n) > 6) && (SubStr(n, -6) = "amulet") && !InStr(n, "claim"))
+				return Trim(RegExReplace(text, "[^\w ]"))
+		}
+	}
+	return ""
+}
