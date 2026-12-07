@@ -972,6 +972,24 @@ From earlier commits, and partly used in anger already.
 
 ---
 
+## Updating without git
+
+- [x] `tools/nm-zip-update.ps1`, against GitHub, between two real commits,
+      on a throwaway folder (`tools/nm-zip-update-test.ps1`, 17 checks on
+      the user's PC): a stock folder installed with its settings kept; the
+      check sees and lists a newer version; a conflict cancelled leaves
+      everything as it was; a conflict overwritten writes the new file and
+      puts the user's copy in `update-backup`; a file changed here that the
+      update does not touch is kept, and so is a file of the user's own;
+      the same version again is up to date `wire`
+- [ ] the one line pasted into PowerShell installs from GitHub, after a
+      folder is chosen in a window `loads` - it can only run once the
+      script is on GitHub
+- [ ] the macro offers a newer version at start-up, with what changes, and
+      not while it is running; Update in place of Git Sync in a folder git
+      does not update; the conflict question as a window `loads`. The
+      command the macro runs answers in the format it reads, on the PC
+
 ## Fixed because somebody ran it
 
 The folder per fleet made two fleets on one machine a supported arrangement,

@@ -1,6 +1,33 @@
 # Installing this fork on a Natro Macro you already have
 
-For somebody who has never touched git. Windows, five minutes.
+# The simple way: one line, nothing to install
+
+1. Close the macro, every window of it.
+2. Right-click the **Start** button, choose **Terminal** or **PowerShell**,
+   paste this line and press Enter:
+
+   ```powershell
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Cursed-Hive-Community/NatroMacroCursed/feature/rays-extensions/tools/nm-zip-update.ps1)))
+   ```
+
+3. A window asks for your Natro Macro folder: choose the one with
+   `START.bat` in it.
+
+It downloads the fork and writes it over that folder. Your `settings` folder
+is not touched, nor any file you added yourself, such as your own patterns.
+
+From then on the macro looks for a newer version each time it starts, says
+what changes, and asks before updating. The button next to Stop is called
+**Update**. If you changed one of the macro's own files and the update
+changes it too, you are shown which and asked: cancel the update, or
+overwrite your version - which is copied to `update-backup` first.
+
+What it ran, and when, is in `settings\update_log.txt`.
+
+# With git
+
+For a folder you would rather update with git - several macros on one PC,
+or to see exactly what changed. Windows, five minutes.
 
 **Your settings are not touched.** Accounts, hotkeys, fields, patterns, the
 Discord webhook: the whole `settings` folder is left exactly as it is, by this

@@ -44,6 +44,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\extensions\blender.ahk"
 #Include "%A_ScriptDir%\extensions\notices.ahk"
 #Include "%A_ScriptDir%\extensions\amulet.ahk"
+#Include "%A_ScriptDir%\extensions\update.ahk"
 #Include "%A_ScriptDir%\extensions\fleet.ahk"
 
 #Warn VarUnset, Off
@@ -2659,6 +2660,9 @@ nm_GitSyncGUI(*)
 	global
 	local UpdateCtrl
 
+	if ext_updateByZip()
+		return ext_updateButton()
+
 	GitSyncClose(*){
 		if (IsSet(GitSyncGui) && IsObject(GitSyncGui))
 			GitSyncGui.Destroy(), GitSyncGui := ""
@@ -2761,6 +2765,9 @@ MainGui.Add("Button", "x5 y260 w65 h20 -Wrap Disabled vStartButton", " Start (" 
 MainGui.Add("Button", "x75 y260 w65 h20 -Wrap Disabled vPauseButton", " Pause (" PauseHotkey ")").OnEvent("Click", nm_PauseButton)
 MainGui.Add("Button", "x145 y260 w65 h20 -Wrap Disabled vStopButton", " Stop (" StopHotkey ")").OnEvent("Click", nm_StopButton)
 MainGui.Add("Button", "x215 y260 w60 h20 -Wrap vGitSyncButton", "Git Sync").OnEvent("Click", nm_GitSyncGUI)
+; a folder git does not update is updated from GitHub without it - see extensions\update.ahk
+if ext_updateByZip()
+	MainGui["GitSyncButton"].Text := "Update"
 for k,v in ["PMondoGuid","PMondoGuidComplete","PFieldGuidExtend","PFieldGuidExtendMins","PFieldBoostExtend","PPopStarExtend"]
 	%v%:=0
 ;a lease gets one renewal, and the flag that says so resets with the lease
@@ -3776,6 +3783,8 @@ SetLoadingProgress(100)
 ;Start, because the panel is worth watching while the macro sits idle - and a
 ;macro that is paused is still a seat in the server.
 ext_fleetStart()
+;a newer version is looked for once the window is up, without holding it up
+SetTimer ext_updateAtStart, -5000
 ;beside upstream's own exit handler rather than inside it: OnExit takes more
 ;than one, and GetOut is not ours to edit
 OnExit(ext_fleetOnExit)
