@@ -429,6 +429,25 @@ one `AutoHotkey64.exe` more than you started, close the macro, and look again.
 - [ ] the boost is read through the **lease**, so a glitter renewal counts
 - [ ] the status line says `Converting / Balloon - Used Enzyme`
 
+### Coconut (Paper) nectar sipping
+
+Asked for on 8 December, for a 17-day challenge. Off by default, in the
+Coconut (Paper) window.
+
+- [ ] with it on, the macro does nothing but the planters, the Blender and
+      sipping: no gathering, quests, bugs, bosses, Mondo or boosts `loads`
+- [ ] it stands at the paper planter jumping, and stops for a planter that
+      is due - the paper one included - for the Blender, a disconnection
+      or a death `loads`
+- [ ] the bar is read every five minutes, each read marked "sipping" in
+      `settings\coconut_paper_log.csv`, with sip_start and sip_end rows
+      saying how long and why it stopped; read twice in a row, the macro
+      resets and goes back `loads`
+- [ ] the planter round is not held for Mondo, the night or a boost while
+      sipping `loads`
+- [ ] the planter grows faster while sipped - the user's account of the
+      game; the log's grow times will say `game`
+
 ### Harvesting a planter that is not full
 
 The Yes button matched every pixel of a user's screenshot of the dialog, by a

@@ -928,6 +928,7 @@ nm_importConfig()
 		, "CoconutPaperCycle", 0
 		, "CoconutPaperDebugShots", 0
 		, "CoconutPaperCheckInterrupt", 1
+		, "CoconutPaperSip", 0
 		, "CoconutPaperFirstCheck", 40
 		, "CoconutPaperPredicted", ""
 		, "DandelionFieldCheck", 1
@@ -7363,7 +7364,7 @@ ba_gotoPlanterFieldSwitch_(*){
 nm_CoconutPaperSettingsGui(*){
 	global CoconutPaperGui, CoconutPaperHotbar, CoconutPaperTokenLink, CoconutPaperTokenField
 	global CoconutPaperRestock, CoconutPaperRestockEvery, CoconutPaperRestockOnly, CoconutPaperReadOnly
-	global CoconutPaperDebugShots, CoconutPaperCheckInterrupt, CoconutPaperFirstCheck
+	global CoconutPaperDebugShots, CoconutPaperCheckInterrupt, CoconutPaperFirstCheck, CoconutPaperSip
 	global fieldnamelist, MainGui
 	local GuiCtrl
 	if (IsSet(CoconutPaperGui) && IsObject(CoconutPaperGui))
@@ -7400,7 +7401,11 @@ nm_CoconutPaperSettingsGui(*){
 	CoconutPaperGui.Add("Text", "x196 y312 +BackgroundTrans", "minutes")
 	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x10 y336 w300 cRed vCoconutPaperDebugShots Checked" CoconutPaperDebugShots, "Testing: keep a screenshot of every step"))
 	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
-	CoconutPaperGui.Show("w320 h372")
+	CoconutPaperGui.Add("Text", "x10 y362 w300 h1 0x7")
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x10 y372 w300 vCoconutPaperSip Checked" CoconutPaperSip, "Sip the planter's nectar: stay at it, jumping"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	CoconutPaperGui.Add("Text", "x28 y392 w282 h28 c808080", "Nothing else is done but the planters and the Blender: no gathering, quests, bosses or Mondo.")
+	CoconutPaperGui.Show("w320 h430")
 }
 ;Toggling the reserved slot hands it over: whatever is growing there now is
 ;flagged for immediate harvest, rather than being abandoned in the field.
@@ -12444,6 +12449,16 @@ nm_Start(){
 		;a guid charged for its star waits at the hive for a seat in the main
 		if ext_fleetGuidWait()
 			continue
+		;Coconut (Paper) sipping: the planters, the Blender, and the paper
+		;planter's nectar in between - nothing else (ba_coconutPaperSip)
+		if ba_coconutPaperSipping() {
+			ext_amuletBetweenTasks()
+			nm_planter()
+			nm_Blender()
+			if !ba_coconutPaperSip()
+				Sleep 2000
+			continue
+		}
 		for i in priorityList {
 			;an amulet choice left open is said on Discord - see extensions\amulet.ahk
 			ext_amuletBetweenTasks()
@@ -23062,7 +23077,10 @@ ba_planter(){
 	}
 	if (PlanterMode != 2)
 		return
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || ext_mondoErrandsPaused())
+	;held for the night, Mondo and a boost - except while sipping, which does
+	;none of those: held, the harvest the sipping waits for would wait up to
+	;nineteen minutes an hour
+	if (!ba_coconutPaperSipping() && (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || ext_mondoErrandsPaused()))
 		return
 
 	; if enabled, take any/all planter screenshots before further planter actions
@@ -23944,7 +23962,7 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 ;CoconutPaperPlantedAt, so the progress divides straight into the real
 ;full-grow time, degradation included, without modelling a mechanic the game
 ;never puts a number on.
-ba_coconutPaperTimeUpdate(){
+ba_coconutPaperTimeUpdate(note := ""){
 	global CoconutPaperPlantedAt, CoconutPaperSlot, PlanterHarvestTime3, RotUp, RotDown, ZoomOut
 	local p := 0, grow
 	nm_setStatus("Checking", "Paper Planter growth")
@@ -23961,13 +23979,107 @@ ba_coconutPaperTimeUpdate(){
 		ba_coconutPaperPredict(grow)
 		PlanterHarvestTime3 := nowUnix() + Round((1 - p) * grow * 3600)
 		IniWrite PlanterHarvestTime3, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" CoconutPaperSlot
-		ba_coconutPaperLog("read", Round(p, 4), Round(grow, 3))
-		nm_setStatus("Detected", "Paper Planter - " Round(p*100, 1) "% grown - full grow time " Round(grow, 2) " h")
+		ba_coconutPaperLog("read", Round(p, 4), Round(grow, 3), note)
+		nm_setStatus("Detected", "Paper Planter - " Round(p*100, 1) "% grown - full grow time " Round(grow, 2) " h"
+			. ((note != "") ? " (" note ")" : ""))
 	} else {
-		ba_coconutPaperLog("read_failed")
+		ba_coconutPaperLog("read_failed", , , note)
 		nm_setStatus("Warning", "Paper Planter growth bar not read" ba_dumpProShopScreen("planterbar", 1))
 	}
 	sendinput "{" RotUp " 4}"
+	return (p > 0)
+}
+
+;--- Coconut (Paper) nectar sipping ---
+;
+;Asked for on 8 December, for a challenge account of 25 bees: 617 Tropical
+;Drinks to make in 17 days, which the planter's coconuts limit, and which
+;would take 47 at the pace before this. The user's account of the game:
+;the planter grows faster while the player's bees sip from it, and since
+;this one hangs under the map, the character has to keep jumping for them to
+;reach it. Natro's own sipping note speaks of nectar gained rather than
+;growth; every read made while sipping is marked in the planter's log, so
+;the grow times will say which.
+;
+;The user's rules: it comes before everything but harvesting and replanting
+;the planters, and the Blender, which turns the coconuts into the drinks.
+;Nothing is gathered. The bar is looked at every five minutes, which also
+;says whether the character is still there: read twice in a row, the macro
+;resets and goes back.
+ba_coconutPaperSipping(){
+	global CoconutPaperSip, CoconutPaperCheck, PlanterMode
+	return (CoconutPaperSip && CoconutPaperCheck && (PlanterMode = 2))
+}
+;What the sipping stops for, or "" for nothing: a planter whose time has come,
+;the paper one included, or a Blender trip.
+ba_coconutPaperSipBreak(){
+	global PlanterName1, PlanterName2, PlanterName3, PlanterField1, PlanterField2, PlanterField3
+	global PlanterHarvestTime1, PlanterHarvestTime2, PlanterHarvestTime3
+	loop 3
+		if ((PlanterName%A_Index% != "None") && (PlanterField%A_Index% != "None") && (nowUnix() >= PlanterHarvestTime%A_Index%))
+			return "a planter to harvest"
+	if ba_blenderDue()
+		return "the Blender"
+	return ""
+}
+;Would nm_Blender go now? Its own test, without the trip.
+ba_blenderDue(){
+	global BlenderRot, LastBlenderRot, BlenderEnd, BlenderClaim
+	global BlenderItem1, BlenderItem2, BlenderItem3, BlenderIndex1, BlenderIndex2, BlenderIndex3
+	global BlenderNext1, BlenderNext2, BlenderNext3, BlenderTime1, BlenderTime2, BlenderTime3
+	local live := [], next := []
+	loop 3
+		live.Push(ext_blenderSlotLive(BlenderItem%A_Index%, BlenderIndex%A_Index%)), next.Push(BlenderNext%A_Index%)
+	return ext_blenderVisitAt(nowUnix(), BlenderTime%LastBlenderRot%, ext_blenderPickAt(BlenderRot, live, next, nowUnix())
+		, BlenderClaim, BlenderEnd)
+}
+;Go to the planter and sip until something it gives way to is due. Returns 0
+;when there is nothing to sip - no planter in the slot, or something due now.
+ba_coconutPaperSip(){
+	global CoconutPaperSlot, PlanterName3, SC_Space, youDied
+	local sipFrom, lastRead := 0, misses := 0, why := ""
+	if (!ba_coconutPaperSipping() || (PlanterName%CoconutPaperSlot% = "None") || (ba_coconutPaperSipBreak() != ""))
+		return 0
+	nm_updateAction("Planters")
+	nm_setShiftLock(0)
+	nm_Reset()
+	nm_setStatus("Traveling", "Paper Planter (Coconut) - to sip")
+	nm_gotoPlanter("coconutpaper")
+	sipFrom := nowUnix()
+	ba_coconutPaperLog("sip_start", , , "sipping")
+	nm_setStatus("Sipping", "Paper Planter (Coconut)")
+	Send "{" SC_Space " down}"
+	loop {
+		Sleep 1000
+		if ((why := ba_coconutPaperSipBreak()) != "")
+			break
+		if DisconnectCheck() {
+			why := "a disconnection"
+			break
+		}
+		if youDied {
+			why := "a death"
+			break
+		}
+		;the bar, every five minutes, the first time at once: it also says the
+		;character is still at the planter
+		if (nowUnix() - lastRead >= 300) {
+			Send "{" SC_Space " up}"
+			Sleep 1200
+			lastRead := nowUnix()
+			if ba_coconutPaperTimeUpdate("sipping")
+				misses := 0
+			else if (++misses >= 2) {
+				why := "the planter out of sight"
+				break
+			}
+			Send "{" SC_Space " down}"
+		}
+	}
+	Send "{" SC_Space " up}"
+	ba_coconutPaperLog("sip_end", , , "sipped " (nowUnix() - sipFrom) " s until " why)
+	nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((nowUnix() - sipFrom) / 60) " min - stopped for " why)
+	return 1
 }
 ;A degraded field grows planters more slowly than the planter tables say, by
 ;an amount the game never shows and the wiki only describes in words: every
