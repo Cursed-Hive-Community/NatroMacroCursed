@@ -27,11 +27,16 @@
 #   VM_HOST=192.168.64.7
 #   VM_USER=Jchaipas
 #   VM_REPO=C:/natro
+#
+# Another Windows machine is another file of the same kind, chosen with
+# WIN_ENV=tools/pc.env. It may name tests not to run there, for a machine that
+# also plays: SKIP_TESTS="bench guidread" - the bench holds the real fleet's
+# port, 47600, and the guid read test answers to natro_macro's window name.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CONFIG="tools/vm.env"
+CONFIG="${WIN_ENV:-tools/vm.env}"
 [ -f "$CONFIG" ] || { echo "missing $CONFIG - see the header of this script"; exit 2; }
 # shellcheck disable=SC1090
 source "$CONFIG"
@@ -194,7 +199,11 @@ for spec in $ENTRY_FILES; do
   intersects "${!covervar}" || continue
   ran_validate=1
   winf="${entry//\//\\}"
-  out=$(timeout 90 $SSH "cd ${WIN_REPO} && .\\submacros\\AutoHotkey64.exe /script /Validate /ErrorStdOut ${winf}" 2>&1 || true)
+  vcode=0
+  out=$(timeout 90 $SSH "cd ${WIN_REPO} && .\\submacros\\AutoHotkey64.exe /script /Validate /ErrorStdOut ${winf}" 2>&1) || vcode=$?
+  # a validation that never ends is a dialog nobody can close over SSH - a
+  # load-time warning, usually. It printed nothing, and was counted as a pass.
+  [ "$vcode" -eq 124 ] && out="${out}timed out after 90 s: a dialog at load time? (#Warn, StdOut shows it)"
   if [ -n "$out" ]; then
     echo "   FAIL  $entry"
     echo "$out" | sed 's/^/         /'
@@ -216,6 +225,10 @@ ran_test=0
 for spec in $TEST_SPECS; do
   IFS=: read -r name script diag covervar extra <<<"$spec"
   intersects "${!covervar}" || continue
+  if [[ " ${SKIP_TESTS:-} " == *" $name "* ]]; then
+    echo "   skip  $name (SKIP_TESTS in $CONFIG)"
+    continue
+  fi
   ran_test=1
   winscript="${script//\//\\}"
   code=0
