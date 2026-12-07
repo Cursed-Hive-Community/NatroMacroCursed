@@ -355,4 +355,5 @@ builds, fixed since.
    macro and a newer coordinator would not talk.
 2. S5: a "one PC" setting, which is the cheapest protection there is.
 3. E1 to E5: done. What is left is a run on two real PCs.
-4. B1 and B2: keep, or put behind their switches.
+4. B1 and B2: behind their switches, decided by the user on 7 December -
+   with an extension off, Natro does exactly what it does on `main`.

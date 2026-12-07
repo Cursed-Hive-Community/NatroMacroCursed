@@ -15348,13 +15348,19 @@ nm_Boost(){
 }
 nm_StickerStack(resetBeforeTravel := 1){
 	global StickerStackCheck, LastStickerStack, StickerStackItem, StickerStackMode, StickerStackTimer, StickerStackHive, StickerStackCub, StickerStackVoucher, SC_E, bitmaps
+	global StickerStackInterruptCheck
 
 	if (StickerStackCheck && (nowUnix()-LastStickerStack)>StickerStackTimer) {
-		loop 5 {
-			;no convert on the way: the stack is the errand, and converting
-			;comes after it, under the stack
-			if resetBeforeTravel
+		;With the interrupt on: no convert on the way - the stack is the errand,
+		;and converting comes after it, under the stack - and five tries, as in
+		;DefinetlyNotRay's version. With it off, stock Natro's trip: a reset that
+		;converts, and two tries. The interrupt's way of going used to apply to
+		;everybody, and only the interrupt is meant to change anything.
+		loop (StickerStackInterruptCheck ? 5 : 2) {
+			if (resetBeforeTravel && StickerStackInterruptCheck)
 				nm_Reset(2, 2000, 0, 1)
+			else if resetBeforeTravel
+				nm_Reset()
 			nm_setStatus("Traveling", "Sticker Stack" ((A_Index > 1) ? " (Attempt " A_Index ")" : ""))
 
 			nm_gotoCollect("stickerstack")
@@ -15685,8 +15691,11 @@ nm_toBooster(location){
 				LastCoconutDis:=nowUnix(), IniWrite(LastCoconutDis, "settings\nm_config.ini", "Collect", "LastCoconutDis")
 			else
 				Last%location%Boost:=nowUnix(), IniWrite(Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost")
-			;the blue booster is on a clock of its own, watched by the interrupt
-			if (location = "blue")
+			;the blue booster is on a clock of its own, watched by the interrupt,
+			;and its fifteen minutes count from the press for the extensions that
+			;time the boost. With all three off, stock Natro: the boost is counted
+			;from the first trip in the boosted field, and nothing else changes
+			if ((location = "blue") && (BlueBoosterInterruptCheck || PFieldBoosted || PreGlitterCheck))
 				ext_blueBoosterUsed()
 			
 			nm_createWalk((location = "mountain") ? nm_Walk(8, LeftKey) : (location = "red") ? nm_Walk(8, BackKey) : nm_Walk(8, RightKey))
@@ -15721,7 +15730,8 @@ nm_toBooster(location){
 			} else {
 				Last%location%Boost:=nowUnix()-1500
 				IniWrite Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost"
-				if (location = "blue")
+				;the interrupt's own retry; without it, stock Natro's backdate above
+				if ((location = "blue") && BlueBoosterInterruptCheck)
 					ext_blueBoosterFailed()
 			}
 		}

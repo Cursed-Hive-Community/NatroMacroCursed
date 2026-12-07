@@ -313,6 +313,11 @@ the cooldown.
 
 ### Blue booster interrupt
 
+- [ ] with the interrupt, Glitter Extend and Pre-Glitter all off, pressing
+      the booster changes nothing Natro does: the boost is counted from the
+      first trip in the boosted field, and a failed trip keeps Natro's own
+      retry (B2 in `AUDIT.md`) `loads`
+
 - [ ] the macro breaks off a gathering trip **30 seconds before** the 45 minute
       cooldown is up (2670s), rather than waiting for the trip to end
 - [ ] it goes **straight from the field**, with no walk home and no convert on
@@ -343,6 +348,8 @@ the cooldown.
 - [ ] it is placed in the middle of a backpack or balloon convert too, and the
       balloon convert is **resumed** afterwards `loads`
 - [ ] a reset that is about to convert places a due stack first `loads`
+- [ ] with the interrupt off, Natro's own stack trip: a reset that converts,
+      and two tries, as on `main` (B1 in `AUDIT.md`) `loads`
 - [ ] five attempts at reaching the stack rather than two `loads`
 - [ ] **no convert on the way** to the stack: the reset before the trip no
       longer converts `loads`
