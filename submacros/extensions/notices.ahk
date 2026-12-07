@@ -137,6 +137,24 @@ ext_blenderButtonColour(argb) {
 	return ""
 }
 
+;The colour Natro's hive camera check looks for, from the average of a square
+;low in the middle of the screen (nm_SetHiveCameraDirection). It finds the
+;camera looking out of the hive: behind the character, the camera is pushed
+;into the hive and sees its orange inside, and the macro then turns half
+;round to face the hive. Facing the hive, that square holds the avatar and
+;the floor, never orange.
+;
+;Brightness up to 92, where Natro has 85. On the user's install the inside
+;of the hive read v 87 to 91 in 967 of 1093 misses in four weeks, at the hue
+;and saturation it has when it is accepted (h 39 to 41, s 98): the right
+;view, refused by its lighting. Each miss left the camera to a guess, which
+;was half a turn out (the user saw it), and the next walk went the wrong
+;way. A probe of the eight views round the user's hive found the orange in
+;that one view and in no other (tools\HiveViewProbe.ahk, NoticeSelfTest).
+ext_hiveOrange(h, s, v) {
+	return (h >= 20) && (h <= 55) && (s >= 50) && (v >= 20) && (v <= 92)
+}
+
 ;The amulet choice a boss leaves on screen: Keep Old on a red button, Replace
 ;on a green one beside it. Natro found it by a picture of the words "Keep Old",
 ;and the new font broke it. On one install a Stump Snail was killed on 11

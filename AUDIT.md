@@ -298,10 +298,17 @@ With extensions on, from the logs:
 - **B3.** Mondo interrupt on, action Kill: the main reaches the chick about
   17 s after the hour, before anything has hit it. Natro takes an untouched
   bar for a planter, resets and walks back: 26 wasted trips for 21 kills.
-- **B4.** "Hive not recognised by camera": once in 197 resets on that
-  install. The capture shows why that once: the square that is sampled
-  holds the avatar and a white, decorated hive floor (h184 s9 v78), not
-  honeycomb. It does not explain an install where it happens every time.
+- **B4.** "Hive not recognised by camera". Fixed on 7 December, in
+  "Accept the inside of the hive in any light". The square the check
+  samples is meant to show the orange inside of the hive, which the camera
+  sees when it looks out of it - the macro then turns half round to face
+  the hive. Facing the hive, it holds the avatar and the floor (the
+  captures of the main, h184 s9 v78, and of the Red install). On the Red
+  install the inside read v 87 to 91 in 967 of 1093 misses over four
+  weeks, above the check's ceiling of 85; each miss left the direction to
+  a guess, which the user saw come out half a turn wrong. The ceiling is
+  92, checked against nineteen real views - eight round the hive, measured
+  with `tools/HiveViewProbe.ahk`.
 
 # A third install: one account, no fleet
 
@@ -343,9 +350,8 @@ Seen and not changed:
 - **R2.** A snail not found is retried in 30 minutes, not the two hours
   its comment says: the second pass of the loop overwrites the time.
   Stock Natro, identical on `main`.
-- **R3.** The hive camera check rejected the honeycomb at h 39 to 40,
-  s 90, v 89 to 91: brighter than its ceiling of 85. The other warnings
-  (h 249 to 260, s 3 to 5) are the avatar on a white floor, B4 again.
+- **R3.** The hive camera check rejected the hive at h 39 to 40, s 90,
+  v 89 to 91: brighter than its ceiling of 85. Fixed with B4.
 - **R4.** Stat Monitor's honey filter accepted a truncated reading twice
   in 1093 minutes - "72321" for 72,321 billion, read the same two
   minutes running - so a graph dips for a minute.

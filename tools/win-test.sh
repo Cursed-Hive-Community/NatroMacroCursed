@@ -182,7 +182,8 @@ if [ "$SYNC" -eq 1 ]; then
   fi
   if intersects "$COVER_noticetest"; then
     scp -q -r -o LogLevel=ERROR tools/notice-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
-    echo "   notice shots copied"
+    scp -q -r -o LogLevel=ERROR tools/hive-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
+    echo "   notice and hive shots copied"
   fi
 fi
 

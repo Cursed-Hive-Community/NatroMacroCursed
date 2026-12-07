@@ -13120,11 +13120,8 @@ isHoneycomb(h, s, v)
     ; s = 0-100
     ; v = 0-100
 
-    return (
-        h >= 20 && h <= 55    ; orange/yellowbrown hue
-        && s >= 50            ;  saturated
-        && v >= 20 && v <= 85 ; not too bright
-    )
+    ; the rule and why its numbers are what they are: ext_hiveOrange, extensions\notices.ahk
+    return ext_hiveOrange(h, s, v)
 }
 nm_HealthBar()
 {
@@ -13253,7 +13250,7 @@ nm_spawnMoveTo(moves) {
 }
 nm_SetHiveCameraDirection(){
     global HiveConfirmed
-	static saved := 0
+	static missed := 0
 
 	; Turns the camera until the honeycomb is in front of it, then turns it to the walking direction.
 	; Every check and the final turn wait for the camera to stop moving first: Roblox animates each turn, so
@@ -13266,6 +13263,7 @@ nm_SetHiveCameraDirection(){
 	if HoneycombInView()
 	{
 		ResetCampos()
+		missed := 0
 		return 1
 	}
 
@@ -13276,6 +13274,7 @@ nm_SetHiveCameraDirection(){
 		if HoneycombInView()
 		{
 			ResetCampos()
+			missed := 0
 			HiveConfirmed := 1
 			return 1
 		}
@@ -13291,7 +13290,9 @@ nm_SetHiveCameraDirection(){
 	seen := ARGBToHSV(AverageColorFromImage(viewBM))
 	Gdip_DisposeImage(viewBM)
 	shot := ""
-	if !saved++ {
+	;the first miss of a run is pictured, not only the first since the macro
+	;started: a run is what needs explaining, and they come and go
+	if !missed++ {
 		viewBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
 		Gdip_SaveBitmapToFile(viewBM, A_WorkingDir "\settings\hive_debug_view.png")
 		Gdip_DisposeImage(viewBM)

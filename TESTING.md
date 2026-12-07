@@ -499,12 +499,17 @@ game here.
       Exceeded and Paper Planter
 - [ ] the hive camera turn waits for the camera to stop, and accepts the
       default direction after two turns instead of resetting again `loads`
-- [ ] the honeycomb recognised by its colour on the user's hive: it is not -
-      `Hive not recognised by camera` on every return to the hive. Each
-      warning now carries the colour seen (h, s, v; the check wants h 20 to
-      55, s at least 50, v 20 to 85), and the first one of a run saves and
-      sends `settings\hive_debug_view.png`, the frame the honeycomb should
-      have been in `loads`
+- [x] the hive camera's colour test, on the square it samples, cut from
+      nineteen real views: the orange inside of the hive, which the camera
+      sees looking out of it, is accepted up to v 92 (Natro: 85); none of
+      the other views round the user's hive is, at the macro's zoom or
+      zoomed out, nor a hive faced with or without a skin `wire`
+      (NoticeSelfTest). The view at v 87, from a day it failed, is refused
+      at 85
+- [ ] the camera turned the right way after a reset on the user's install,
+      and `Hive not recognised by camera` rare again `loads`. Each warning
+      carries the colour seen, and the first of each run saves
+      `settings\hive_debug_view.png`
 - [ ] `tools\OCR_Test.ahk` reports what OCR sees on a running game `loads`
 - [ ] a reset that does not find the hive prompt keeps
       `tools\OCR_debug\hive_fail.png` and the whole window as

@@ -95,6 +95,22 @@ if (nm_OCR_Language() = "") {
 	Gdip_DisposeImage(pBM)
 	Check(found && OnButton(keep, 118, 278) && OnButton(replace, 298, 458)
 		, "amulet.png: the choice is seen, Keep Old at " keep ", Replace at " replace)
+	;The hive camera's colour test, on the square it samples, cut from real
+	;views: eight round the user's hive at the zoom the macro uses and seven
+	;zoomed out (HiveViewProbe), two of the camera looking out of the hive on
+	;days it failed, and two facing a hive - one plain, one with a skin. Only
+	;a camera looking out sees the orange.
+	for name, want in Map("asis_0", 1, "outward_mouth", 1, "outward_inside", 1
+		, "asis_1", 0, "asis_2", 0, "asis_3", 0, "asis_4", 0, "asis_5", 0, "asis_6", 0, "asis_7", 0
+		, "zoomedout_1", 0, "zoomedout_2", 0, "zoomedout_3", 0, "zoomedout_4", 0, "zoomedout_5", 0
+		, "zoomedout_6", 0, "zoomedout_7", 0, "facing_red", 0, "facing_skin", 0) {
+		pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\hive-shots\" name ".png")
+		hsv := ARGBToHSV(AverageColorFromImage(pBM))
+		Gdip_DisposeImage(pBM)
+		got := ext_hiveOrange(hsv.h, hsv.s, hsv.v) ? 1 : 0
+		Check(got = want, "hive camera: " name " read as " (got ? "the hive's inside" : "not")
+			. " (h" Round(hsv.h) " s" Round(hsv.s) " v" Round(hsv.v) ")")
+	}
 	;the name an answer from Discord is held to. amulet_lost.png is the same
 	;user's screen on 7 December, with the choice Roblox offers after a
 	;disconnection: its header ends near "amulet" too, and is not a name
