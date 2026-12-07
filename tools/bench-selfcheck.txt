@@ -25,10 +25,10 @@ expect 2 GOTO field=Sunflower
 expect 2 HEARTBEAT term=1
 beat 2 9 1
 wait 300
-# a newcomer with no row and no secret, which is what a real macro sends when
-# somebody presses Join. It must come back with the bench's secret and the
-# bench's fleet identity - the identity being what keeps this fleet's
-# configuration in a folder of its own on that macro's disk.
+# a newcomer, which is what a real macro sends when somebody presses Join and
+# types the code. It must come back with the bench's fleet identity - what
+# keeps this fleet's configuration in a folder of its own on that macro's
+# disk - and no longer with the secret: the newcomer proved it already.
 accept 60
 wait 300
 seat 7 guid a newcomer
@@ -36,7 +36,6 @@ connect 7
 wait 500
 send 7 BIND name=newcomer role=guid user=benchnewcomer machine=OTHERPC
 wait 900
-expect 7 BOUND secret=bench
 expect 7 BOUND fid=benchfleet
 
 # --- choosing the coordinator ------------------------------------------------

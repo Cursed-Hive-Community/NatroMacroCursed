@@ -28,6 +28,7 @@ SetWorkingDir A_ScriptDir "\.."
 #Include "%A_ScriptDir%\..\lib"
 #Include "Socket.ahk"
 #Include "FleetProtocol.ahk"
+#Include "FleetSeal.ahk"
 #Include "FleetRoster.ahk"
 #Include "FleetServers.ahk"
 #Include "nowUnix.ahk"
@@ -668,7 +669,8 @@ bench_connectRow(row) {
 	seat := bench_seats[row]
 	if seat.socket
 		return 0
-	seat.socket := sock_Connect("127.0.0.1", bench_port, bench_onSocket)
+	;with the handshake a real macro makes - see FleetSeal.ahk
+	seat.socket := fleet_Dial("127.0.0.1", bench_port, bench_onSocket)
 	if !seat.socket {
 		bench_say("row " row " could not open a socket")
 		return 0
@@ -1271,17 +1273,20 @@ bench_listen() {
 ;it is set up again.
 bench_sendBeacon() {
 	global bench_beacon, bench_port, bench_term, bench_seats, bench_bindUntil
-	global bench_listener, BENCH_SECRET
+	global bench_listener, BENCH_SECRET, BENCH_FLEET_ID
+	local open
 
 	;only while the bench is the one coordinating. A Fleet.ahk it started does
 	;its own beaconing, and two beacons for one fleet are two answers to one
 	;question.
 	if (!bench_beacon || !bench_listener)
 		return 0
+	open := (nowUnix() < bench_bindUntil) ? 1 : 0
 	return sock_UdpSend(bench_beacon, "255.255.255.255", bench_port + 1
 		, fleet_Frame("FLEET", Map("port", bench_port, "term", bench_term
-			, "row", 1, "id", fleet_Fingerprint(BENCH_SECRET)
-			, "open", (nowUnix() < bench_bindUntil) ? 1 : 0
+			, "row", 1, "fid", BENCH_FLEET_ID, "open", open
+			, "mac", fleet_BeaconMac(fleet_Key(BENCH_SECRET, BENCH_FLEET_ID)
+				, BENCH_FLEET_ID, bench_port, bench_term, 1, open)
 			, "host", A_ComputerName, "size", bench_seats.Count
 			, "label", "the Natro Macro test bench")))
 }
@@ -1340,6 +1345,13 @@ bench_onBind(s, frame) {
 	global BENCH_SECRET, BENCH_FLEET_ID, BENCH_ROSTER
 	local row, rows
 
+	;any connection that proved the secret, seated or not: a fake seat asking is
+	;how the bench's own self-check plays a newcomer
+	if !fleet_SessionProven(s) {
+		bench_say("refused a bind from a connection that has not proved the secret")
+		bench_outNow(s, 0, fleet_Frame("BYE", Map("why", "type the code shown on the fleet's PC", "final", 0)), 0)
+		return 0
+	}
 	if (nowUnix() > bench_bindUntil) {
 		bench_say("refused a bind - the door is shut, run: accept")
 		;not through the faults: this one is followed by nothing at all and the
@@ -1363,8 +1375,7 @@ bench_onBind(s, frame) {
 	bench_say("bound " rows[row].name " as row " row " of fleet " BENCH_FLEET_ID)
 	;through the faults like everything else: a binding handover that goes
 	;missing is a real thing to watch a macro cope with
-	bench_out(s, row, fleet_Frame("BOUND", Map("row", row
-		, "secret", BENCH_SECRET, "fid", BENCH_FLEET_ID)))
+	bench_out(s, row, fleet_Frame("BOUND", Map("row", row, "fid", BENCH_FLEET_ID)))
 	bench_drawSeats()
 	return 1
 }
@@ -1477,6 +1488,8 @@ bench_onServer(s, event, data) {
 	local row := bench_bySocket.Has(s) ? bench_bySocket[s] : 0, frame
 
 	if (event = "accept") {
+		;asked to prove the bench's secret, as a real coordinator asks
+		fleet_Serve(s, BENCH_FLEET_ID)
 		bench_say("a macro connected, waiting for its HELLO")
 		return
 	}
@@ -1525,10 +1538,6 @@ bench_onHello(s, frame) {
 	global bench_seats, bench_bySocket, bench_term, BENCH_SECRET, BENCH_FLEET_ID
 	local row := fleet_Num(fleet_Field(frame, "row"))
 
-	if !row {
-		bench_say("a macro said HELLO without a row")
-		return 0
-	}
 	;A macro of another fleet, which is what one looks like when it knocks on
 	;this machine's loopback and the bench happens to be holding the port. The
 	;bench admits anybody on the secret - refusing is a thing to test on purpose
@@ -1548,9 +1557,21 @@ bench_onHello(s, frame) {
 		sock_Close(s)
 		return 0
 	}
-	if (fleet_Field(frame, "secret") != BENCH_SECRET)
-		bench_say("row " row " gave the secret `"" fleet_Field(frame, "secret")
-			. "`" - the bench wants `"" BENCH_SECRET "`", and is letting it in anyway")
+	;The bench used to let in a macro with the wrong secret, saying so. It cannot
+	;now: a macro that has not proved the secret cannot be sealed, and a real
+	;macro would not believe a coordinator that let it in without the proof.
+	if !fleet_Proven(s, frame, fleet_Key(BENCH_SECRET, BENCH_FLEET_ID)) {
+		bench_say("row " row " could not prove the bench's secret `"" BENCH_SECRET "`" - turned away")
+		bench_outNow(s, row, fleet_Frame("BYE", Map("why", "bad secret", "final", 1)), 0)
+		sock_CloseAfterSend(s)
+		return 0
+	}
+	fleet_Welcome(s, frame, fleet_Key(BENCH_SECRET, BENCH_FLEET_ID))
+	;row nought has proved the code and will send BIND
+	if !row {
+		bench_say("a macro proved the secret and asks to join - run: accept")
+		return 1
+	}
 	;A seat the bench already owns keeps its kind. This is the fault that made
 	;the whole point of one fleet with both kinds in it not work: a fake seat
 	;connecting to the bench's own coordinator arrived here, was rewritten as a

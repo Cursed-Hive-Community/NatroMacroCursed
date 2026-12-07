@@ -32,6 +32,7 @@
 #Include "nowUnix.ahk"
 #Include "Socket.ahk"
 #Include "FleetProtocol.ahk"
+#Include "FleetSeal.ahk"
 #Include "FleetRoster.ahk"
 #Include "FleetServers.ahk"
 #Include "FleetHop.ahk"

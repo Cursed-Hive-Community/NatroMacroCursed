@@ -33,6 +33,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "HashFile.ahk"
 #Include "Socket.ahk"
 #Include "FleetProtocol.ahk"
+#Include "FleetSeal.ahk"
 #Include "FleetRoster.ahk"
 #Include "FleetServers.ahk"
 #Include "FleetHop.ahk"

@@ -253,7 +253,7 @@ elect_Build() {
 		DirCreate dir "\submacros"
 		DirCreate dir "\lib"
 		FileCopy A_ScriptDir "\Fleet.ahk", dir "\submacros\Fleet.ahk", 1
-		for f in ["Socket", "FleetProtocol", "FleetRoster", "FleetServers", "FleetHop", "nowUnix"]
+		for f in ["Socket", "FleetProtocol", "FleetSeal", "FleetRoster", "FleetServers", "FleetHop", "nowUnix"]
 			FileCopy A_ScriptDir "\..\lib\" f ".ahk", dir "\lib\" f ".ahk", 1
 		roster_Save(dir "\settings\fleet\" elect_id "\roster.ini", rows, 1, 1)
 		FileAppend "[Fleet]`r`nFleetCheck=1`r`nFleetRow=" row "`r`nFleetHostRow=" ((row = 1) ? 1 : 0)

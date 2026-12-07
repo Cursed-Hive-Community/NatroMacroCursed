@@ -122,10 +122,21 @@ The numbers behind them:
 `9e28809` and `5a1ed7d` are on the macro's side, which no test drives: they
 load, and nothing more.
 
-# Open: security
+# Security
 
 Ranked for a shared network. On a home network holding only the user's own
 machines, S1 to S4 need somebody already inside it.
+
+**S1 to S4 and S7 are fixed since 7 December**, in the commit "Prove the
+fleet's secret instead of sending it", on the user's word to do what fits a
+fleet that may cross the Internet. Each connection starts with a challenge
+both ends answer with a keyed hash, and everything after it is encrypted and
+signed (`lib/FleetSeal.ahk`). The key is stretched from the secret, so a
+recorded connection does not help guess it. The beacon carries the fleet's
+identity and a mac. A new macro types a code the host's window shows while
+its door is open, and three wrong ones shut it. A connection that proves
+nothing is closed after fifteen seconds. Proven on the wire, on one machine.
+S5, S6 and S8 are open.
 
 ## S1 - A macro does not check who its coordinator is
 
@@ -351,8 +362,8 @@ builds, fixed since.
 
 # What the user needs to decide
 
-1. S1 and S2: mutual proof of the secret. Changes the protocol; an older
-   macro and a newer coordinator would not talk.
+1. S1 to S4: done on 7 December. Every macro of a fleet has to be updated
+   together: an older one and a newer one do not talk.
 2. S5: a "one PC" setting, which is the cheapest protection there is.
 3. E1 to E5: done. What is left is a run on two real PCs.
 4. B1 and B2: behind their switches, decided by the user on 7 December -

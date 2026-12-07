@@ -43,8 +43,14 @@ That macro now runs the fleet.
 
 Do this once per alt, one at a time.
 
+Every macro of the fleet has to run the same version. Since 7 December a
+macro proves the fleet's secret instead of sending it, and an older macro and
+a newer one refuse each other, with a message saying to update.
+
 On the **main's** macro, in the same Settings window, press **Accept new
 macros**. The door stays open for two minutes and the button counts down.
+While it is open, the window shows **Code for the new macro**: a short code
+of letters and digits.
 
 Then on the **alt's** macro:
 
@@ -52,7 +58,8 @@ Then on the **alt's** macro:
 2. **Role**: `tad` or `fuzzy`. Nothing is picked for you, and the buttons
    stay grey until a role is chosen.
 3. **User**: the alt's Roblox username.
-4. Wait for the line saying `Found ... accepting new macros`, then press
+4. **Code shown on the fleet's PC**: the code from the main's window.
+5. Wait for the line saying `Found ... accepting new macros`, then press
    **Join this fleet**. If nothing is found after a few seconds, type the
    address the main's Settings window shows (`Address: ...`) in **Not found?
    Type its address**, then press **Join this fleet**.
@@ -160,6 +167,17 @@ happens.**
 Or go round it: the main's Settings window shows the main PC's address in
 section 1. Type it in the alt's join window under **Not found? Type its
 address**. The alt keeps that address and uses it to reconnect from then on.
+
+**The alt says `That code is not this fleet's`.**
+
+Type the code again, exactly as the main's window shows it. Three wrong codes
+close the main's door: press **Accept new macros** again.
+
+**A macro's panel says it is older than the fleet's coordinator, or that the
+coordinator did not ask it to prove itself.**
+
+One macro runs another version. Update every macro of the fleet, then start
+them again.
 
 **A macro's panel says `... is already connected from ... - this macro is
 a copy of it`.**

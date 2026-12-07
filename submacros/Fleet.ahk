@@ -24,6 +24,7 @@
 #Include "%A_ScriptDir%\..\lib"
 #Include "Socket.ahk"
 #Include "FleetProtocol.ahk"
+#Include "FleetSeal.ahk"
 #Include "FleetRoster.ahk"
 #Include "FleetServers.ahk"
 #Include "FleetHop.ahk"
@@ -82,6 +83,11 @@ startedBy := (A_Args.Length >= 4) ? Integer(A_Args[4]) : 0
 ;two jobs, and keeping them apart is what lets a macro on the old build still
 ;find a coordinator on this one.
 fleetId := (A_Args.Length >= 6) ? A_Args[6] : fleet_LegacyId(secret)
+;The key every proof is made with, stretched from the secret once - see
+;FleetSeal.ahk. The secret itself is never sent anywhere.
+coordKey := fleet_Key(secret, fleetId)
+;wrong codes given at the binding door since it last opened - see fleet_OnHello
+doorMisses := 0
 
 ;The row this coordinator runs on behalf of: the only one it takes orders
 ;from. See fleet_MayCommand for why that is a different question from who
@@ -210,10 +216,26 @@ return
 
 ;Everything the socket layer has to say about every connection.
 fleet_OnSocket(s, event, data) {
-	if (event = "line")
+	if (event = "accept")
+		fleet_OnAccept(s)
+	else if (event = "line")
 		fleet_OnLine(s, data)
 	else if (event = "close")
 		fleet_OnClose(s)
+}
+
+;A new connection is asked to prove it holds the fleet's key before anything
+;it says is believed. Anybody on the network can open one, so no more than
+;thirty-two may be waiting at a time, and fleet_Beat closes those that have
+;not answered in fifteen seconds.
+fleet_OnAccept(s) {
+	global fleetId
+
+	if (fleet_UnprovenCount() > 32) {
+		sock_Close(s)
+		return
+	}
+	fleet_Serve(s, fleetId)
 }
 
 ;One frame from one macro.
@@ -260,7 +282,7 @@ fleet_OnLine(s, line) {
 ;of who row 2 is depending on which machine was edited last.
 fleet_OnHello(s, frame) {
 	global peers, bySocket, secret, term, startedBy, mandate, roster, leadField
-	global fleetId
+	global fleetId, coordKey, doorMisses, bindUntil
 	local row, name, previous, home
 
 	;final says whether the macro being turned away can do anything about it.
@@ -286,15 +308,52 @@ fleet_OnHello(s, frame) {
 		sock_CloseAfterSend(s)
 		return
 	}
-	if (fleet_Field(frame, "secret") != secret) {
-		fleet_Log("rejected a connection: wrong secret")
-		sock_SendLine(s, fleet_Frame("BYE", Map("why", "bad secret", "final", 1)))
+	;A HELLO carrying the secret itself comes from a macro older than this
+	;coordinator. It is not let in, even with the right one: taking it would
+	;be taking the secret in clear off the network, which is what this
+	;version exists to end.
+	if (fleet_Field(frame, "proof") = "") {
+		fleet_Log("turned away a macro older than this coordinator")
+		sock_SendLine(s, fleet_Frame("BYE", Map("why", "this macro is older than the"
+			. " fleet's coordinator - update it, and every macro of the fleet", "final", 0)))
 		sock_CloseAfterSend(s)
 		return
 	}
 	;fleet_Num for everything a frame says is a number: Integer() throws on
 	;anything else, and a frame is whatever the other end chose to send
 	row := fleet_Num(fleet_Field(frame, "row"))
+	if !fleet_Proven(s, frame, coordKey) {
+		;A macro joining proves the code it was given, which is the secret:
+		;three wrong ones shut the door, so the code cannot be guessed while it
+		;is open
+		if (row = 0) {
+			fleet_Log("refused a macro joining: wrong code")
+			doorMisses++
+			if ((doorMisses >= 3) && (bindUntil > nowUnix())) {
+				bindUntil := 0
+				fleet_Event("stopped accepting new macros: three wrong codes")
+			}
+			sock_SendLine(s, fleet_Frame("BYE", Map("why", "wrong code", "final", 0)))
+		} else {
+			fleet_Log("rejected a connection: wrong secret")
+			sock_SendLine(s, fleet_Frame("BYE", Map("why", "bad secret", "final", 1)))
+		}
+		sock_CloseAfterSend(s)
+		return
+	}
+	;Row nought is a macro that knows the code and wants a row: proved, it is
+	;sealed and may send BIND, and nothing else it says is acted on - it has no
+	;row for fleet_RowOf to find.
+	if (row = 0) {
+		if (nowUnix() > bindUntil) {
+			fleet_Log("refused a macro joining: the door is shut")
+			sock_SendLine(s, fleet_Frame("BYE", Map("why", "this fleet is not accepting new macros", "final", 0)))
+			sock_CloseAfterSend(s)
+			return
+		}
+		fleet_Welcome(s, frame, coordKey)
+		return
+	}
 	if ((row <= 0) || !roster.Has(row)) {
 		fleet_Log("rejected a connection: row " row " is not in the roster")
 		sock_SendLine(s, fleet_Frame("BYE", Map("why", "unknown row", "final", 0)))
@@ -322,6 +381,8 @@ fleet_OnHello(s, frame) {
 		bySocket.Delete(previous)
 		sock_Close(previous)
 	}
+	;proved, and sealed from here on
+	fleet_Welcome(s, frame, coordKey)
 	name := roster[row].name
 	peers[row] := { row: row, name: name
 		, role: roster[row].role
@@ -565,6 +626,8 @@ fleet_Beat() {
 	global servers, serversPath, serversStamp, rosterVer, serversVer, lastSeated
 	static beats := 0
 	local p, stamp, fresh, ver, configChanged := 0
+
+	fleet_SweepUnproven()
 
 	;pick up an edited roster without a restart
 	if ((stamp := fleet_RosterStamp()) != rosterStamp) {
@@ -938,14 +1001,19 @@ fleet_ApplyRoster() {
 ;the secret on the wire; the port says where to knock. 255.255.255.255 reaches
 ;every machine on this subnet, which is as far as a fleet ever spans.
 fleet_Beacon() {
-	global beacon, port, term, startedBy, secret, bindUntil, roster, label
+	global beacon, port, term, startedBy, coordKey, fleetId, bindUntil, roster, label
+	local open := (nowUnix() < bindUntil) ? 1 : 0
 
 	if !beacon
 		return 0
+	;The fleet's identity rather than anything derived from the secret: the
+	;fingerprint it carried gave most of the secret away (AUDIT.md, S3). The
+	;mac says the beacon is the fleet's own, to a macro that holds the key, so
+	;a beacon forged on the network cannot draw the fleet's macros away.
 	return sock_UdpSend(beacon, "255.255.255.255", port + 1
 		, fleet_Frame("FLEET", Map("port", port, "term", term, "row", startedBy
-			, "id", fleet_Fingerprint(secret)
-			, "open", (nowUnix() < bindUntil) ? 1 : 0
+			, "fid", fleetId, "open", open
+			, "mac", fleet_BeaconMac(coordKey, fleetId, port, term, startedBy, open)
 			, "host", A_ComputerName, "size", roster.Count
 			, "label", label)))
 }
@@ -953,7 +1021,7 @@ fleet_Beacon() {
 ;Open the door. Only the host may ask, and never for longer than five
 ;minutes - the point of a window is that it closes.
 fleet_OnOpen(s, frame) {
-	global bindUntil, mandate, roster
+	global bindUntil, mandate, roster, doorMisses
 	local row := fleet_RowOf(s), secs := fleet_Num(fleet_Field(frame, "secs", 120))
 
 	;The mandate rather than the starter: a stand-in used to inherit this door.
@@ -976,12 +1044,14 @@ fleet_OnOpen(s, frame) {
 		fleet_Event("stopped accepting new macros")
 		return
 	}
-	bindUntil := nowUnix() + Min(Max(secs, 10), 300)
+	bindUntil := nowUnix() + Min(Max(secs, 10), 300), doorMisses := 0
 	fleet_Event("accepting new macros for " (bindUntil - nowUnix()) " seconds")
 }
 
-;A macro asking to be let in. This is the one frame that arrives without a
-;secret, because handing the secret over is what binding is for.
+;A macro asking to be let in. It has proved the code - the fleet's secret,
+;shown on the PC that opened the door - and its connection is sealed, so the
+;secret is not handed over: it already has it. It used to arrive without one
+;and be given it in clear (AUDIT.md, S2 and S4).
 ;
 ;The row number is assigned here and sent back. Nobody invents one, nobody
 ;has to remember which machine is which - the macro stores what it is told
@@ -990,6 +1060,12 @@ fleet_OnBind(s, frame) {
 	global roster, rosterPath, rosterStamp, bindUntil, secret, fleetId
 	local row, again, main
 
+	if (fleet_RowOf(s) || !fleet_SessionProven(s)) {
+		fleet_Log("refused a bind from a connection that has not proved the code")
+		sock_SendLine(s, fleet_Frame("BYE", Map("why", "type the code shown on the fleet's PC"
+			. " - or update this macro", "final", 0)))
+		return
+	}
 	if (nowUnix() > bindUntil) {
 		fleet_Log("refused a bind: the door is shut")
 		sock_SendLine(s, fleet_Frame("BYE", Map("why", "this fleet is not accepting new macros")))
@@ -1016,8 +1092,7 @@ fleet_OnBind(s, frame) {
 		. fleet_Field(frame, "machine", "somewhere"))
 	;the identity goes with the secret: a macro that was told one but not the
 	;other would file this fleet's configuration in the last fleet's folder
-	sock_SendLine(s, fleet_Frame("BOUND"
-		, Map("row", row, "secret", secret, "fid", fleetId)))
+	sock_SendLine(s, fleet_Frame("BOUND", Map("row", row, "fid", fleetId)))
 	;a new account is a new configuration, and it travels at once for the same
 	;reason a departure does
 	fleet_BroadcastRoster()

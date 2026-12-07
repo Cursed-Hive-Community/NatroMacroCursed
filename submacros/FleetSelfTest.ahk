@@ -15,7 +15,7 @@ OnError(SelfTestError)
 ;
 ;	.\submacros\AutoHotkey64.exe /script .\submacros\FleetSelfTest.ahk
 ;
-;Fifty-six things are checked, each because it is a way the design could be wrong
+;Sixty-five things are checked, each because it is a way the design could be wrong
 ;rather than merely broken:
 ;
 ;	1. both macros appear in the roster        the coordinator keeps a roster
@@ -74,6 +74,20 @@ OnError(SelfTestError)
 ;	54. words for numbers raise no dialog      one line from a stranger did
 ;	55. a quiet row is back when it speaks     it stayed written off for good
 ;	56. another account gets its own row       a shared label merged two alts
+;	57. a HELLO carries a proof, not the secret the secret never crosses the wire
+;	58. an impostor is not believed            a stranger cannot drive a macro
+;	59. the secret in clear is refused         nor be taken off the network
+;	60. a silent connection is closed          anybody can open one
+;	61. a BIND that proved nothing is refused  the door does not hand out rows
+;	62. three wrong codes shut the door        the code cannot be guessed
+;	63. BOUND carries no secret                it used to, to anybody
+;	64. a sealed line opens once, unaltered    nothing can be changed or replayed
+;	65. a beacon's mac binds its term          a forged one draws nobody away
+;
+;Fifty-seven to sixty-five are the handshake (FleetSeal.ahk, AUDIT.md S1 to
+;S4 and S7). Before it, the secret went out in clear in every HELLO and came
+;back in clear at every binding, and a macro obeyed whatever beaconed the
+;fleet's fingerprint on a higher term.
 ;
 ;Twenty-one and twenty-two guard a path nobody would notice until it had
 ;happened. Point a real macro at the test bench and it replicates the bench's
@@ -168,6 +182,8 @@ OnError(SelfTestError)
 #Include "%A_ScriptDir%\..\lib"
 #Include "Socket.ahk"
 #Include "FleetProtocol.ahk"
+#Include "FleetSeal.ahk"
+#Include "nowUnix.ahk"
 #Include "FleetRoster.ahk"
 #Include "FleetServers.ahk"
 
@@ -272,6 +288,16 @@ clientCopy := 0, clientRestart := 0
 mainKept := -1              ;was the main still connected two seconds after the copy
 knockCount := 0, knockByes := 0  ;refusals sent to a macro that kept talking, and read
 garbleDialogs := -1         ;error dialogs the coordinator raised over frames that are not numbers
+;The handshake (FleetSeal.ahk). A pretend coordinator of our own that cannot
+;prove the key, on a port of its own; what it was sent, and what our macro
+;was told about it
+IMPPORT := 47662
+impHello := "", impHeard := [], impBye := ""
+oldWhy := "", oldFinal := ""     ;a macro sending its secret in clear, as one older than this did
+silentAt := 0, silentAfter := -1 ;a connection that never proves itself, and how long it was kept
+bindRawWhy := ""                 ;a BIND from a connection that proved nothing
+codeByes := 0, lateJoinWhy := "" ;three wrong codes, then the right one
+boundSecret := ""                ;whether BOUND still carried the secret
 ;A coordinator of its own for the row that goes quiet: it has to stay silent
 ;for longer than the main one lives, and the main one's roster is wiped on
 ;the way.
@@ -300,12 +326,12 @@ bothSeen := Map("main", 0, "fuzzy", 0)   ;each client saw the whole roster, at s
 row2 := ""                  ;the last ROSTER frame about row 2, kept for the report
 rttSeen := -1               ;a round trip the coordinator actually measured
 clientC := 0
-clientA := sock_Connect("127.0.0.1", PORT, OnA)
-clientB := sock_Connect("127.0.0.1", PORT, OnB)
-clientBad := sock_Connect("127.0.0.1", PORT, OnBad)
+clientA := fleet_Dial("127.0.0.1", PORT, OnA)
+clientB := fleet_Dial("127.0.0.1", PORT, OnB)
+clientBad := fleet_Dial("127.0.0.1", PORT, OnBad)
 ;a macro that belongs to a different fleet, which is what every macro looks
 ;like to its own loopback on a machine running two of them
-clientOther := sock_Connect("127.0.0.1", PORT, OnOther)
+clientOther := fleet_Dial("127.0.0.1", PORT, OnOther)
 
 ;the late resident, long after the main said where it was farming
 SetTimer Late, -5000
@@ -360,6 +386,16 @@ SetTimer HopState, -3500
 ;it is given, and then speaks again
 SetTimer QuietJoin, -1000
 SetTimer QuietSpeak, -37500
+;the handshake: an impostor coordinator, a macro of the old kind, a connection
+;that says nothing, a BIND that proved nothing, and three wrong codes - after
+;the door opens at six seconds and the two binds that need it have been made
+impListener := sock_Listen(IMPPORT, OnImpServer)
+SetTimer Impostor, -2500
+SetTimer OldHello, -2600
+SetTimer Silent, -1600
+SetTimer BindRaw, -6400
+SetTimer WrongCodes, -7600
+SetTimer LateJoin, -8600
 SetTimer Report, -42000
 return
 
@@ -371,7 +407,7 @@ OnBeacon(s, event, data, from) {
 
 	if (!frame || (frame.verb != "FLEET"))
 		return
-	for _, name in ["port", "id", "open", "host", "size", "label", "term", "row"]
+	for _, name in ["port", "id", "fid", "mac", "open", "host", "size", "label", "term", "row"]
 		beaconSeen[name] := fleet_Field(frame, name)
 	beaconSeen["from"] := from
 }
@@ -411,8 +447,8 @@ Handover(*) {
 HandoverJoin(*) {
 	global HANDPORT, hand1, hand2
 
-	hand1 := sock_Connect("127.0.0.1", HANDPORT, OnHand1)
-	hand2 := sock_Connect("127.0.0.1", HANDPORT, OnHand2)
+	hand1 := fleet_Dial("127.0.0.1", HANDPORT, OnHand1)
+	hand2 := fleet_Dial("127.0.0.1", HANDPORT, OnHand2)
 	SetTimer HandoverWrongRow, -1200
 }
 ;Row 2 asking. It is in the roster and connected, so nothing but the mandate
@@ -473,7 +509,7 @@ HandHandle(row, name, s, event, data) {
 Late(*) {
 	global clientC
 
-	clientC := sock_Connect("127.0.0.1", PORT, OnC)
+	clientC := fleet_Dial("127.0.0.1", PORT, OnC)
 }
 
 ;A copy of the main's folder: the same row and secret, run from another place
@@ -482,7 +518,7 @@ Late(*) {
 Copy(*) {
 	global clientCopy
 
-	clientCopy := sock_Connect("127.0.0.1", PORT, OnCopy)
+	clientCopy := fleet_Dial("127.0.0.1", PORT, OnCopy)
 }
 AfterCopy(*) {
 	global mainKept, closedAt
@@ -514,7 +550,7 @@ Knock(*) {
 	if (knockCount >= 10)
 		return
 	knockCount++
-	sock_Connect("127.0.0.1", PORT, OnKnock)
+	fleet_Dial("127.0.0.1", PORT, OnKnock)
 }
 OnKnock(s, event, data) {
 	global knockByes
@@ -579,7 +615,7 @@ GarbleLook(*) {
 QuietJoin(*) {
 	global quietSock, QUIETPORT
 
-	quietSock := sock_Connect("127.0.0.1", QUIETPORT, OnQuiet)
+	quietSock := fleet_Dial("127.0.0.1", QUIETPORT, OnQuiet)
 }
 OnQuiet(s, event, data) {
 	global SECRET, quietStates
@@ -609,7 +645,7 @@ QuietSpeak(*) {
 Restart(*) {
 	global clientRestart
 
-	clientRestart := sock_Connect("127.0.0.1", PORT, OnRestart)
+	clientRestart := fleet_Dial("127.0.0.1", PORT, OnRestart)
 }
 OnRestart(s, event, data) {
 	global SECRET, restartSeen
@@ -642,15 +678,17 @@ Open(*) {
 ;followers two fields to follow and cut every trip short.
 SecondMain(*) {
 	global PORT
-	sock_Connect("127.0.0.1", PORT, OnSecondMain)
+	fleet_Dial("127.0.0.1", PORT, OnSecondMain)
 }
 OnSecondMain(s, event, data) {
-	global secondMainWhy
+	global secondMainWhy, SECRET
 	local frame
 
 	if (event = "connect") {
+		;a macro joining proves the code - row nought - before it may ask
 		if (data = "")
-			sock_SendLine(s, fleet_Frame("BIND", Map("name", "another main"
+			sock_SendLine(s, fleet_Frame("HELLO", Map("row", 0, "secret", SECRET)))
+			, sock_SendLine(s, fleet_Frame("BIND", Map("name", "another main"
 				, "role", "main", "user", "secondmain", "machine", "a third machine")))
 		return
 	}
@@ -661,16 +699,17 @@ OnSecondMain(s, event, data) {
 Rebind(*) {
 	global clientD
 
-	clientD := sock_Connect("127.0.0.1", PORT, OnRebind)
+	clientD := fleet_Dial("127.0.0.1", PORT, OnRebind)
 }
 
 OnRebind(s, event, data) {
-	global boundRow, boundFid
+	global boundRow, boundFid, boundSecret, SECRET
 	local frame
 
 	if (event = "connect") {
 		if (data = "")
-			sock_SendLine(s, fleet_Frame("BIND", Map("name", "fuzzy 2"
+			sock_SendLine(s, fleet_Frame("HELLO", Map("row", 0, "secret", SECRET)))
+			, sock_SendLine(s, fleet_Frame("BIND", Map("name", "fuzzy 2"
 				, "role", "fuzzy", "user", "fuzzy2", "machine", "a new machine")))
 		return
 	}
@@ -679,6 +718,8 @@ OnRebind(s, event, data) {
 		;the fleet's identity rides along with the secret, so a newcomer knows
 		;which folder its copy of this configuration belongs in
 		boundFid := fleet_Field(frame, "fid")
+		;and the secret no longer does: the newcomer proved it already
+		boundSecret := fleet_Field(frame, "secret", "none")
 	}
 }
 
@@ -721,7 +762,7 @@ Rival(*) {
 Stranger(*) {
 	global clientE
 
-	clientE := sock_Connect("127.0.0.1", PORT, OnStranger)
+	clientE := fleet_Dial("127.0.0.1", PORT, OnStranger)
 }
 
 OnStranger(s, event, data) {
@@ -998,6 +1039,173 @@ OnBad(s, event, data) {
 		refused := refused ? refused : "closed"
 }
 
+;--- the handshake ---------------------------------------------------------
+;
+;Something on the network answering as the fleet, which before the handshake
+;was all it took to receive every macro, its secret in clear, and their
+;obedience (AUDIT.md, S1). It asks as a coordinator does and cannot prove the
+;key back. Our macro must not have sent the secret, and must send nothing else.
+Impostor(*) {
+	global IMPPORT
+
+	fleet_Dial("127.0.0.1", IMPPORT, OnImpClient)
+}
+OnImpServer(s, event, data) {
+	global impHello, impHeard
+	local frame
+
+	if (event = "accept") {
+		sock_SendLine(s, fleet_Frame("CHALLENGE", Map("cn", fleet_Random(16), "fid", "fimpostor", "v", 2)))
+		return
+	}
+	if (event != "line")
+		return
+	impHeard.Push(data)
+	if ((frame := fleet_Parse(data)) && (frame.verb = "HELLO")) {
+		impHello := data
+		sock_SendLine(s, fleet_Frame("WELCOME", Map("proof", fleet_Random(32))))
+	}
+}
+OnImpClient(s, event, data) {
+	global SECRET, impBye
+	local frame
+
+	if (event = "connect") {
+		if (data = "")
+			sock_SendLine(s, fleet_Frame("HELLO", Map("row", 1, "secret", SECRET, "fid", "fimpostor")))
+			, sock_SendLine(s, fleet_Frame("FIELD", Map("name", "Pine Tree")))
+		return
+	}
+	if ((event = "line") && (frame := fleet_Parse(data)) && (frame.verb = "BYE"))
+		impBye := data
+}
+;A macro older than the handshake: the secret in clear, no proof. Refused even
+;with the right secret - taking it would be taking it off the network - and
+;not finally, because updating it is all it needs.
+OldHello(*) {
+	global PORT
+
+	sock_Connect("127.0.0.1", PORT, OnOldHello)
+}
+OnOldHello(s, event, data) {
+	global SECRET, oldWhy, oldFinal
+	local frame
+
+	if (event = "connect") {
+		if (data = "")
+			sock_SendLine(s, fleet_Frame("HELLO", Map("row", 1, "secret", SECRET, "machine", "an old macro")))
+		return
+	}
+	if ((event = "line") && (frame := fleet_Parse(data)) && (frame.verb = "BYE"))
+		oldWhy := fleet_Field(frame, "why"), oldFinal := fleet_Field(frame, "final", "missing")
+}
+;A connection that opens and says nothing. Anybody can open one, and they
+;used to be kept for ever (S7): closed once fifteen seconds have passed, on
+;the next beat.
+Silent(*) {
+	global PORT, silentAt
+
+	silentAt := A_TickCount
+	sock_Connect("127.0.0.1", PORT, OnSilent)
+}
+OnSilent(s, event, data) {
+	global silentAt, silentAfter
+
+	if (event = "close")
+		silentAfter := (A_TickCount - silentAt) / 1000
+}
+;A BIND with nothing proved, while the door is open. Before the handshake this
+;was how a stranger got a row - and the secret, in the answer (S4).
+BindRaw(*) {
+	global PORT
+
+	sock_Connect("127.0.0.1", PORT, OnBindRaw)
+}
+OnBindRaw(s, event, data) {
+	global bindRawWhy
+	local frame
+
+	if (event = "connect") {
+		if (data = "")
+			sock_SendLine(s, fleet_Frame("BIND", Map("name", "a stranger", "role", "fuzzy"
+				, "user", "stranger", "machine", "somewhere")))
+		return
+	}
+	if ((event = "line") && (frame := fleet_Parse(data)) && (frame.verb = "BYE"))
+		bindRawWhy := fleet_Field(frame, "why")
+}
+;Three wrong codes while the door is open, which shuts it - so the code cannot
+;be guessed while it is shown - and then the right one, which must find it shut.
+WrongCodes(*) {
+	global PORT
+
+	Loop 3
+		fleet_Dial("127.0.0.1", PORT, OnWrongCode)
+}
+OnWrongCode(s, event, data) {
+	global codeByes
+	local frame
+
+	if (event = "connect") {
+		if (data = "")
+			sock_SendLine(s, fleet_Frame("HELLO", Map("row", 0, "secret", "notthecode")))
+		return
+	}
+	if ((event = "line") && (frame := fleet_Parse(data)) && (frame.verb = "BYE")
+		&& (fleet_Field(frame, "why") = "wrong code"))
+		codeByes++
+}
+LateJoin(*) {
+	global PORT
+
+	fleet_Dial("127.0.0.1", PORT, OnLateJoin)
+}
+OnLateJoin(s, event, data) {
+	global SECRET, lateJoinWhy
+	local frame
+
+	if (event = "connect") {
+		if (data = "")
+			sock_SendLine(s, fleet_Frame("HELLO", Map("row", 0, "secret", SECRET)))
+			, sock_SendLine(s, fleet_Frame("BIND", Map("name", "late", "role", "fuzzy"
+				, "user", "latejoiner", "machine", "somewhere")))
+		return
+	}
+	if ((event = "line") && (frame := fleet_Parse(data)))
+		lateJoinWhy := frame.verb ": " fleet_Field(frame, "why")
+}
+
+;The seal on its own, without a socket: a line opens once, in order, and not
+;once altered; and its ciphertext does not carry the words.
+SealWorks() {
+	local snd := fleet_SealKeys(fleet_Key("k", "fseal"), "c1", "m1").up
+	local rcv := fleet_SealKeys(fleet_Key("k", "fseal"), "c1", "m1").up
+	local text := "SERVER link=https://www.roblox.com/share?code=x name=Caf" Chr(0xE9)
+	local l1 := fleet_Seal(snd, text), l2 := fleet_Seal(snd, "GOTO field=Rose"), bad
+
+	if InStr(l1, "roblox") || InStr(l1, "SERVER")
+		return 0
+	if (fleet_Unseal(rcv, l1) != text)
+		return 0
+	;played back
+	if (fleet_Unseal(rcv, l1) != "")
+		return 0
+	;one digit of the ciphertext changed
+	bad := RegExReplace(l2, "^(~\d+:)(.)", "$1" ((SubStr(l2, InStr(l2, ":") + 1, 1) = "0") ? "1" : "0"))
+	if (fleet_Unseal(rcv, bad) != "")
+		return 0
+	return (fleet_Unseal(rcv, l2) = "GOTO field=Rose")
+}
+;The HELLO as it leaves: a proof of the key, never the secret.
+HelloCarriesProof() {
+	global SECRET
+	local sess := { hello: fleet_Frame("HELLO", Map("row", 1, "secret", SECRET, "fid", "fx"))
+		, cn: "c", fid: "fx" }
+	local out := fleet_ClientHello(sess)
+
+	return !InStr(out, SECRET) && InStr(out, "proof=") && InStr(out, "mn=")
+}
+
 Report(*) {
 	global seenBy, refused, coordPid, rivalPid, finished, clientA, clientB, clientBad
 	global HANDROSTER, handPid, handRefused, handTold, handDoor
@@ -1011,6 +1219,8 @@ Report(*) {
 	global knockCount, knockByes, garbleDialogs
 	global quietPid, quietSock, quietStates, QUIETROSTER
 	global bothSeen, row2, rttSeen, pinged, goneRows, lateField
+	global impHello, impHeard, impBye, oldWhy, oldFinal, silentAfter, bindRawWhy
+	global codeByes, lateJoinWhy, boundSecret
 	local lines := [], allOk := 1, summary, path, leftRoster, logText
 	local idsOk, idsSeen, newId, mandRoster, handLog
 	global LOGFILE
@@ -1347,8 +1557,12 @@ Report(*) {
 	;itself.
 	allOk := Check(lines, "the beacon says where to knock and which fleet it is"
 		, (fleet_Num(beaconSeen.Has("port") ? beaconSeen["port"] : 0) = HANDPORT)
-		&& (beaconSeen.Has("id")
-			&& (beaconSeen["id"] = fleet_Fingerprint(SECRET)))
+		;the fleet's identity, and a mac only the key could make; nothing derived
+		;from the secret any more - the fingerprint gave most of it away
+		&& (beaconSeen.Has("fid") && (beaconSeen["fid"] = "fhandover"))
+		&& (beaconSeen.Has("id") && (beaconSeen["id"] = ""))
+		&& (beaconSeen.Has("mac") && (beaconSeen["mac"] == fleet_BeaconMac(fleet_Key(SECRET, "fhandover")
+			, "fhandover", beaconSeen["port"], beaconSeen["term"], beaconSeen["row"], beaconSeen["open"])))
 		&& (beaconSeen.Has("host") && (beaconSeen["host"] != ""))
 		&& (beaconSeen.Has("from") && (beaconSeen["from"] != ""))) && allOk
 	;the open flag is what turns the join button on, and the label is what stops
@@ -1383,6 +1597,28 @@ Report(*) {
 		, (quietStates = "online stale online")) && allOk
 	allOk := Check(lines, "frames that are not numbers raise no error dialog"
 		, (garbleDialogs = 0) && !InStr(logText, "ERROR:")) && allOk
+
+	;--- the handshake ------------------------------------------------------
+	allOk := Check(lines, "a HELLO carries a proof of the key, never the secret"
+		, HelloCarriesProof() && (impHello != "") && !InStr(impHello, SECRET)
+		&& InStr(impHello, "proof=")) && allOk
+	allOk := Check(lines, "a coordinator that cannot prove the key is not believed, and told nothing"
+		, InStr(impBye, "impostor=1") && (impHeard.Length = 1)) && allOk
+	allOk := Check(lines, "a HELLO with the secret in clear is refused, and not finally"
+		, InStr(oldWhy, "older than") && (oldFinal = "0")) && allOk
+	allOk := Check(lines, "a connection that proves nothing is closed after fifteen seconds (" silentAfter "s)"
+		, (silentAfter >= 14) && (silentAfter <= 26)) && allOk
+	allOk := Check(lines, "a BIND from a connection that proved nothing is refused"
+		, InStr(bindRawWhy, "type the code")) && allOk
+	allOk := Check(lines, "three wrong codes shut the door (" codeByes " told, then: " lateJoinWhy ")"
+		, (codeByes = 3) && InStr(lateJoinWhy, "not accepting")) && allOk
+	allOk := Check(lines, "binding hands over the identity and not the secret"
+		, (boundSecret = "none")) && allOk
+	allOk := Check(lines, "a sealed line opens once, in order, and not once altered"
+		, SealWorks()) && allOk
+	allOk := Check(lines, "a beacon's mac is the key's, for that term"
+		, fleet_BeaconMac(fleet_Key(SECRET, "fb"), "fb", 47600, 3, 1, 0)
+			!= fleet_BeaconMac(fleet_Key(SECRET, "fb"), "fb", 47600, 4, 1, 0)) && allOk
 
 	if IsObject(row2)
 		lines.Push("", "row 2 as the main macro last saw it:"

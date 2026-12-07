@@ -184,8 +184,35 @@ sock_Connect(host, port, callback) {
 	return s
 }
 
+;This socket's entry, or 0. For a layer above this one that keeps state per
+;connection - see FleetSeal.ahk - since the entry goes when the socket does.
+sock_Entry(s) {
+	global sock_state
+
+	return sock_state.Has(s) ? sock_state[s] : 0
+}
+
 ;Queue one frame and push what the socket will take.
+;
+;A socket may carry an out filter (st.out), which sees every line first and
+;returns what to send instead - "" to send nothing now. FleetSeal.ahk seals
+;lines this way, and holds them back until the other end has proved itself.
 sock_SendLine(s, text) {
+	global sock_state
+	local st
+
+	if !sock_state.Has(s)
+		return 0
+	st := sock_state[s]
+	if (st.HasOwnProp("out") && st.out) {
+		text := st.out.Call(s, text)
+		if (text = "")
+			return 1
+	}
+	return sock_SendRaw(s, text)
+}
+;The same, past the filter.
+sock_SendRaw(s, text) {
 	global sock_state
 	local st, line, need, grown
 
@@ -382,7 +409,11 @@ sock_Receive(s) {
 		line := sock_Decode(st.inBuf, at)
 		sock_Consume(st, at + 1)
 		line := Trim(line, "`r")
-		if (line != "")
+		;an in filter (st.in) sees each line before the owner does, and may
+		;answer it, change it, or swallow it with "" - see sock_SendLine
+		if ((line != "") && st.HasOwnProp("in") && st.in)
+			line := st.in.Call(s, line)
+		if ((line != "") && sock_state.Has(s))
 			st.callback.Call(s, "line", line)
 		;a handler is allowed to close the socket it was just told about - being
 		;refused by the other end is exactly that - and the lines still in the

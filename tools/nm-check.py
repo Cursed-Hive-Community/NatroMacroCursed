@@ -35,7 +35,7 @@ import sys
 BASELINE = {"submacros/natro_macro.ahk": 3}
 
 OWNED = (["submacros/natro_macro.ahk",
-          "lib/Socket.ahk", "lib/FleetProtocol.ahk", "lib/FleetRoster.ahk",
+          "lib/Socket.ahk", "lib/FleetProtocol.ahk", "lib/FleetSeal.ahk", "lib/FleetRoster.ahk",
           "lib/FleetServers.ahk", "lib/FleetHop.ahk",
           "submacros/Fleet.ahk", "submacros/FleetSelfTest.ahk",
           "submacros/SocketSelfTest.ahk",

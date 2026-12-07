@@ -69,7 +69,7 @@ person.
 
 ## Proven on the wire
 
-These fifty-six checks run the real coordinator process, the real socket
+These sixty-five checks run the real coordinator process, the real socket
 layer and the real protocol. They are the strongest evidence in the repository.
 
 - [x] both rows reach the main macro
@@ -138,6 +138,14 @@ layer and the real protocol. They are the strongest evidence in the repository.
       turned back into this machine's times, and the coordinator sends them
 - [x] a hand-up is remembered by both versions, so a new edit is offered even
       after an earlier offer against the same fleet version
+- [x] the handshake (`lib/FleetSeal.ahk`): a HELLO carries a proof of the
+      key and never the secret; a coordinator that cannot prove the key back
+      is not believed and is sent nothing more; a HELLO with the secret in
+      clear is refused, not finally; a connection that proves nothing is
+      closed after fifteen seconds; a BIND that proved nothing is refused;
+      three wrong codes shut the door; BOUND carries no secret; a sealed line
+      opens once, in order, and not once altered; a beacon's mac binds its
+      term
 - [x] a refusal is read by a macro that went on talking: ten in a row, each
       HELLO followed at once by a field and a server. It was read about half
       the time before `87d377d`, and one time in ten on a real install
@@ -758,6 +766,14 @@ failing is marked **FAILED** and left unticked.
 - [ ] **FAILED** two alts on one PC, both left on the default name, get two
       rows: they were bound to one. Fixed in `fe97446` `wire`
 - [ ] a beacon from a different fleet on the same network is ignored
+- [ ] a new macro joins with the code the host's window shows while its door
+      is open, and a wrong code is refused with words saying so `loads`
+- [ ] a beacon forged on the network, or one from a coordinator that cannot
+      prove the key, draws no macro away; the impostor's address is passed
+      over for ten minutes `loads`
+- [ ] a macro left on the previous version is refused with a message saying
+      to update it, and a new macro facing an old coordinator says the same
+      within twenty seconds `loads`
 - [ ] a hand-typed address works where broadcasts are blocked - typed in the
       join window, and kept as the reconnect address only once the join
       succeeds, so a mistyped one is not kept `loads`
@@ -942,8 +958,9 @@ runs two fleets at once. Checks 36 to 38 do now.
 
 Not bugs to find - bugs already known about, with no fix yet.
 
-- **A macro trusts any coordinator.** The finding of the audit that is not
-  fixed, because it needs a decision: `AUDIT.md`, S1 to S5.
+- **The handshake has run on one machine only.** Every check of it is on
+  loopback. Two PCs, and a friend's over Tailscale or the Internet, are
+  still to come. S5, S6 and S8 of `AUDIT.md` are open.
 
 - **The election test has run green twice on one PC and three times on
   two, and it is timed.** It

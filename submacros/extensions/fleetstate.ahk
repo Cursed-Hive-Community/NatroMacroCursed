@@ -22,6 +22,9 @@ ext_fleetMandate := 0, ext_fleetTakeOverTo := 0
 ;address -> when it last said it belongs to another fleet. Bounded by the
 ;number of addresses a macro ever tries, which is three.
 ext_fleetOtherFleet := Map()
+;address -> when a coordinator there failed to prove it holds the fleet's key.
+;Passed over for ten minutes - see ext_fleetElsewhere
+ext_fleetImpostor := Map()
 ext_fleetCoordSeen := 0, ext_fleetBackoff := 0, ext_fleetTrying := ""
 ;set when a coordinator turns this macro away, cleared when one seats it - see
 ;ext_fleetOnBeacon
@@ -102,6 +105,8 @@ ext_fleetEvents := []
 ;that joins one. None of it survives a restart, because binding happens once
 ;and what it produces - a row and a secret - is what gets saved.
 ext_fleetOpen := Map(), ext_fleetBindSock := 0, ext_fleetBindWith := ""
+;the code typed to join, which becomes this macro's secret once the fleet takes it
+ext_fleetBindCode := ""
 ext_fleetBindResult := "", ext_fleetBindOpenUntil := 0
 ;which account the roster editor is editing, and the order its list is in
 FleetEditRow := 0, FleetRosterOrder := []

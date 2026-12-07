@@ -106,8 +106,15 @@ ext_fleetHasAddr(arr, needle) {
 ;A minute is long enough that the backoff is not spent knocking on a door that
 ;has already answered, and short enough that nobody waits for it.
 ext_fleetElsewhere(addr) {
-	global ext_fleetOtherFleet
+	global ext_fleetOtherFleet, ext_fleetImpostor
 
+	;something there claimed to be this fleet and could not prove it: ten
+	;minutes, so it cannot keep drawing this macro away from the real one
+	if ext_fleetImpostor.Has(addr) {
+		if ((nowUnix() - ext_fleetImpostor[addr]) < 600)
+			return 1
+		ext_fleetImpostor.Delete(addr)
+	}
 	if !ext_fleetOtherFleet.Has(addr)
 		return 0
 	if ((nowUnix() - ext_fleetOtherFleet[addr]) < 60)
@@ -131,7 +138,8 @@ ext_fleetConnect(again := 0) {
 		return 0
 	}
 	ext_fleetTrying := ext_fleetCandidates()[ext_fleetTryAt]
-	ext_fleetSock := sock_Connect(ext_fleetTrying, FleetPort, ext_fleetOnSocket)
+	;with the handshake underneath: see FleetSeal.ahk
+	ext_fleetSock := fleet_Dial(ext_fleetTrying, FleetPort, ext_fleetOnSocket)
 	if !ext_fleetSock
 		ext_fleetRetryLater()
 	return 1
@@ -214,9 +222,10 @@ ext_fleetDiscover() {
 	return ext_fleetBeaconSock ? 1 : 0
 }
 
-;A beacon arrived. Another fleet sharing the network carries a different
-;fingerprint and is ignored - and since the beacon is broadcast in clear, it
-;carries that fingerprint rather than the secret itself.
+;A beacon arrived. It counts only if it is this fleet's and its mac checks
+;out with this fleet's key: anybody can broadcast one, and a forged beacon on
+;a higher term used to draw every macro of the fleet to whoever sent it
+;(AUDIT.md, S1). Another fleet's is ignored, unless its door is open.
 ext_fleetOnBeacon(s, event, data, from) {
 	global FleetSecret, ext_fleetFoundAt, ext_fleetSock, ext_fleetOpen
 	global ext_fleetBestAt, ext_fleetBestSeen
@@ -229,7 +238,11 @@ ext_fleetOnBeacon(s, event, data, from) {
 	;ours - that is exactly the one a macro looking to be bound is hunting for
 	if (fleet_Field(frame, "open") = "1")
 		ext_fleetOpen[from] := frame.fields
-	if (fleet_Field(frame, "id") != fleet_Fingerprint(FleetSecret))
+	if ((fleet_Field(frame, "fid") != ext_fleetId()) || (FleetSecret = ""))
+		return
+	if !(fleet_Field(frame, "mac") == fleet_BeaconMac(fleet_Key(FleetSecret, ext_fleetId())
+		, fleet_Field(frame, "fid"), fleet_Field(frame, "port"), fleet_Field(frame, "term")
+		, fleet_Field(frame, "row"), fleet_Field(frame, "open")))
 		return
 	;the highest term wins here as it does on the heartbeat - see
 	;fleet_BeaconVerdict
@@ -286,6 +299,7 @@ ext_fleetOpenFleets() {
 	for addr, f in ext_fleetOpen
 		out.Push({ addr: addr
 			, port: fleet_Num(f.Has("port") ? f["port"] : 0)
+			, fid: f.Has("fid") ? f["fid"] : ""
 			, host: f.Has("host") ? f["host"] : addr
 			, size: f.Has("size") ? f["size"] : 0
 			;what the fleet calls itself, which only a test fleet bothers to do
@@ -293,21 +307,25 @@ ext_fleetOpenFleets() {
 	return out
 }
 
-;Knock on an open door, saying what this account is. The answer carries the
-;row and the secret, and that is the whole of the configuration.
-ext_fleetBind(addr, port, name, role, user) {
-	global ext_fleetBindSock, ext_fleetBindWith
+;Knock on an open door with the code shown on the fleet's PC, saying what this
+;account is. The code is the fleet's secret: the connection proves it without
+;sending it (row nought, see FleetSeal.ahk), and the answer carries the row
+;and the fleet's identity. The secret used to come back in clear in that
+;answer, to anybody who asked while the door was open.
+ext_fleetBind(addr, port, name, role, user, code) {
+	global ext_fleetBindSock, ext_fleetBindWith, ext_fleetBindCode
 
 	if ext_fleetBindSock
 		sock_Close(ext_fleetBindSock), ext_fleetBindSock := 0
 	ext_fleetBindWith := Map("name", name, "role", role, "user", user
 		, "machine", A_ComputerName)
-	ext_fleetBindSock := sock_Connect(addr, port, ext_fleetOnBindSocket)
+	ext_fleetBindCode := code
+	ext_fleetBindSock := fleet_Dial(addr, port, ext_fleetOnBindSocket)
 	return ext_fleetBindSock ? 1 : 0
 }
 
 ext_fleetOnBindSocket(s, event, data) {
-	global ext_fleetBindSock, ext_fleetBindWith, ext_fleetBindResult
+	global ext_fleetBindSock, ext_fleetBindWith, ext_fleetBindResult, ext_fleetBindCode
 	local frame
 
 	if (event = "connect") {
@@ -315,6 +333,10 @@ ext_fleetOnBindSocket(s, event, data) {
 			ext_fleetBindResult := "Could not reach that fleet."
 			return
 		}
+		;the HELLO becomes a proof of the code on its way out, and the BIND
+		;waits for the fleet to prove itself back
+		sock_SendLine(s, fleet_Frame("HELLO", Map("row", 0, "secret", ext_fleetBindCode
+			, "machine", A_ComputerName)))
 		sock_SendLine(s, fleet_Frame("BIND", ext_fleetBindWith))
 		return
 	}
@@ -330,9 +352,12 @@ ext_fleetOnBindSocket(s, event, data) {
 		return
 	if (frame.verb = "BOUND")
 		ext_fleetBound(fleet_Num(fleet_Field(frame, "row"))
-			, fleet_Field(frame, "secret"), fleet_Field(frame, "fid"))
+			, ext_fleetBindCode, fleet_Field(frame, "fid"))
 	else if (frame.verb = "BYE")
-		ext_fleetBindResult := fleet_Field(frame, "why", "refused")
+		ext_fleetBindResult := (fleet_Field(frame, "why") = "wrong code")
+			? "That code is not this fleet's. Type the code shown on the fleet's PC,"
+				. " under Accept new macros. Three wrong codes close its door."
+			: fleet_Field(frame, "why", "refused")
 }
 
 ;We are in. Keep the row and the secret, and join properly - the binding
@@ -500,7 +525,9 @@ ext_fleetHello() {
 	ext_fleetNote("connected to " ext_fleetTrying ", saying hello as row " FleetRow)
 	;the fleet this macro belongs to, so a coordinator of another one can say so
 	;instead of answering with a wrong secret - which is final, and cost a macro
-	;its own fleet for knocking on the wrong door on its own machine
+	;its own fleet for knocking on the wrong door on its own machine.
+	;The secret in it never leaves this machine: the connection, made by
+	;fleet_Dial, turns this HELLO into a proof of it (FleetSeal.ahk)
 	sock_SendLine(ext_fleetSock, fleet_Frame("HELLO", Map("row", FleetRow
 		, "secret", FleetSecret, "fid", ext_fleetId()
 		, "machine", A_ComputerName, "home", ext_fleetHomeHere())))
@@ -523,6 +550,7 @@ ext_fleetOnLine(line) {
 	global ext_fleetRoster, ext_fleetRosterVer, ext_fleetRosterWant
 	global ext_fleetMandate, ext_fleetOtherFleet, ext_fleetTrying, FleetRow
 	global ext_fleetBackoff, ext_fleetTurnedAway, ext_fleetBestAt, ext_fleetBestSeen
+	global ext_fleetImpostor
 	global ext_fleetPrefer
 	local frame := fleet_Parse(line), row, term
 
@@ -692,6 +720,32 @@ ext_fleetOnLine(line) {
 				ext_fleetProblem("another fleet answered on " ext_fleetTrying
 					. " - " fleet_Field(frame, "why")
 					. ". Looking elsewhere for ours.")
+			}
+			;Something answered as this fleet and could not prove it holds the
+			;key: whatever it is, it is not the fleet. Passed over for ten
+			;minutes, and the next address is tried now.
+			if (fleet_Field(frame, "impostor") = "1") {
+				ext_fleetImpostor[ext_fleetTrying] := nowUnix()
+				ext_fleetProblem("something at " ext_fleetTrying " answered as this fleet"
+					. " and could not prove it holds the fleet's secret - ignored for ten minutes")
+				ext_fleetTurnedAway := 0
+				if ext_fleetSock
+					sock_Close(ext_fleetSock), ext_fleetSock := 0
+				SetTimer ext_fleetConnect, -200
+				return
+			}
+			if InStr(fleet_Field(frame, "why"), "older than the fleet's coordinator")
+				ext_fleetProblem(fleet_Field(frame, "why"))
+			;A refusal from a coordinator that has not proved itself is never
+			;final: anybody on the network can send one, and a final one makes
+			;this macro let go of its fleet. Before the handshake, "bad secret"
+			;was enough to make a whole fleet leave. So it is said, and the
+			;macro goes on knocking at the backoff's pace.
+			if (fleet_Field(frame, "unproven") = "1") {
+				if (fleet_Field(frame, "why") = "bad secret")
+					ext_fleetProblem("the coordinator at " ext_fleetTrying " does not accept this"
+						. " macro's secret. If that lasts, set this macro up again to rejoin.")
+				return
 			}
 			;absent means final, so an older coordinator behaves as it used to
 			if (fleet_Field(frame, "final", "1") != "0") {
@@ -1357,6 +1411,16 @@ ext_fleetBeat() {
 	;the heartbeat carries which configuration this macro holds, so that one
 	;macro sitting on a different version from the rest can be seen rather than
 	;deduced. It is the only symptom the stale-copy failure has.
+	;A coordinator that has not proved itself ten seconds after the connection
+	;opened never will: one older than this macro does not ask, and this macro
+	;does not speak first. Said, and the next address is tried.
+	if (ext_fleetSock && !fleet_SessionReady(ext_fleetSock) && (fleet_SessionAge(ext_fleetSock) > 10)) {
+		ext_fleetProblem("the coordinator at " ext_fleetTrying " did not ask this macro to"
+			. " prove itself: it is older than this macro. Update every macro of the fleet.")
+		sock_Close(ext_fleetSock), ext_fleetSock := 0
+		ext_fleetRetryLater()
+		return
+	}
 	if ext_fleetSock {
 		sock_SendLine(ext_fleetSock, fleet_Frame("HEARTBEAT"
 			, Map("cv", ext_fleetRosterDisk.version, "cby", ext_fleetRosterDisk.by)))
@@ -2402,7 +2466,7 @@ ext_FleetRosterWatch() {
 ;doing from there. Three states, and each gets different buttons rather than a
 ;row of buttons that are mostly greyed out.
 ext_FleetWhoDraw() {
-	global FleetSetupGui, FleetRoster, FleetRow, ext_fleetBindOpenUntil
+	global FleetSetupGui, FleetRoster, FleetRow, ext_fleetBindOpenUntil, FleetSecret
 	local me, left, who, addr
 
 	if !(IsSet(FleetSetupGui) && IsObject(FleetSetupGui))
@@ -2431,7 +2495,14 @@ ext_FleetWhoDraw() {
 		;failover that is not the one running the process. So the button is not
 		;offered here, and the line says where it is instead - a button that gets
 		;refused looks exactly like a button that worked.
-		FleetSetupGui["FleetWho"].Text := me "`nThis macro is running the fleet."
+		;While the door is open, the code the new macro types - the fleet's
+		;secret, which it proves rather than being sent (see FleetSeal.ahk).
+		;Shown here only, on the PC that opened the door, and only while it is
+		;open.
+		FleetSetupGui["FleetWho"].Text := me "`n"
+			. (((left > 0) && ext_fleetMayCommand())
+				? "Code for the new macro: " FleetSecret "."
+				: "This macro is running the fleet.")
 			. (ext_fleetMayCommand() ? ""
 				: "  New macros are accepted on row " ext_fleetMandate ".")
 			;what another PC types when the network will not let it hear us
@@ -2655,16 +2726,23 @@ ext_FleetJoinGUI(*) {
 	FleetJoinGui.SetFont("cDefault")
 
 	FleetJoinGui.Add("Text", "x18 y160 w386 h28 vJoinFound", "Listening for a fleet on your network...")
+	;The code the fleet's PC shows while its door is open. It is the fleet's
+	;secret: this macro proves it, and the fleet proves it back, before
+	;either says anything - so a stranger on the network can neither join
+	;nor pass for the fleet.
+	FleetJoinGui.Add("Text", "x18 y192 w170", "Code shown on the fleet's PC:")
+	FleetJoinGui.Add("Edit", "x190 y190 w130 h18 vJoinCode")
+		.OnEvent("Change", (*) => ext_FleetJoinRefresh())
 	;Typed only when the fleet cannot be heard: guest Wi-Fi and some routers
 	;drop the broadcast a fleet is found by, and with no way round it a first
 	;join was simply impossible on those networks.
-	FleetJoinGui.Add("Text", "x18 y194 w170", "Not found? Type its address:")
-	FleetJoinGui.Add("Edit", "x190 y192 w130 h18 vJoinAddr")
+	FleetJoinGui.Add("Text", "x18 y216 w170", "Not found? Type its address:")
+	FleetJoinGui.Add("Edit", "x190 y214 w130 h18 vJoinAddr")
 		.OnEvent("Change", (*) => ext_FleetJoinRefresh())
-	FleetJoinGui.Add("Button", "x18 y220 w180 h26 vJoinButton Disabled", "Join this fleet").OnEvent("Click", ext_FleetJoinDo)
-	FleetJoinGui.Add("Button", "x208 y220 w196 h26 vJoinHost Disabled", "Start a new fleet here").OnEvent("Click", ext_FleetHostDo)
+	FleetJoinGui.Add("Button", "x18 y240 w180 h26 vJoinButton Disabled", "Join this fleet").OnEvent("Click", ext_FleetJoinDo)
+	FleetJoinGui.Add("Button", "x208 y240 w196 h26 vJoinHost Disabled", "Start a new fleet here").OnEvent("Click", ext_FleetHostDo)
 	FleetJoinGui.SetFont("c808080")
-	FleetJoinGui.Add("Text", "x18 y254 w386 h46 vJoinHint", "")
+	FleetJoinGui.Add("Text", "x18 y272 w386 h32 vJoinHint", "")
 	FleetJoinGui.SetFont("cDefault")
 
 	FleetJoinGui.Add("Button", "x312 y316 w100 h26", "Cancel").OnEvent("Click", ext_FleetJoinClose)
@@ -2742,13 +2820,14 @@ ext_FleetJoinRefresh() {
 			. ((open[1].label != "") ? "`nThis is " open[1].label "." : "")
 		: "Listening for a fleet on your network..."
 	FleetJoinGui["JoinButton"].Enabled := (role != "") && (open.Length || (typed != ""))
+		&& (Trim(FleetJoinGui["JoinCode"].Value) != "")
 	FleetJoinGui["JoinHost"].Enabled := (role != "")
 	;one line saying what is missing, rather than buttons that are grey for no
 	;stated reason
 	FleetJoinGui["JoinHint"].Text := (role = "")
 		? "Pick a role first."
-		: "To join, press Accept new macros on the PC that runs the fleet first."
-			. " Its Fleet settings show its address."
+		: "To join, press Accept new macros on the PC that runs the fleet, and type"
+			. " the code its Fleet settings show. They show its address too."
 }
 
 ext_FleetJoinDo(*) {
@@ -2777,7 +2856,7 @@ ext_FleetJoinDo(*) {
 		return
 	ext_fleetBind(addr, port
 		, Trim(FleetJoinGui["JoinName"].Value), role
-		, Trim(FleetJoinGui["JoinUser"].Value))
+		, Trim(FleetJoinGui["JoinUser"].Value), Trim(FleetJoinGui["JoinCode"].Value))
 }
 
 ext_FleetHostDo(*) {
