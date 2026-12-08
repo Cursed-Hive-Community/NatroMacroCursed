@@ -441,6 +441,13 @@ Coconut (Paper) window.
       user's Red install, 7 December 23:16 to 8 December 08:29 UTC, nine
       cycles, every sip_end saying which
 - [ ] it stops for a disconnection or a death `loads`
+- [ ] when the paper planter itself is due, it is harvested and replanted
+      from where the character stands, without a reset or the walk back
+      (73 seconds a cycle on the user's install); with the token link on,
+      that trip still leaves from there, and sipping resumes after it
+      `loads`. Not found from there, the harvest gives up and the usual
+      trip retries, rather than the phantom check clearing the slot
+      `loads`
 - [x] the bar is read every five minutes, each read marked "sipping" in
       `settings\coconut_paper_log.csv`, with sip_start and sip_end rows
       saying how long and why it stopped; two reads missed in a row, the

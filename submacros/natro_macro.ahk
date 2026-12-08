@@ -24024,9 +24024,18 @@ ba_coconutPaperSipping(){
 ba_coconutPaperSipBreak(){
 	global PlanterName1, PlanterName2, PlanterName3, PlanterField1, PlanterField2, PlanterField3
 	global PlanterHarvestTime1, PlanterHarvestTime2, PlanterHarvestTime3
+	global CoconutPaperSlot
+	local paperDue := 0
 	loop 3
-		if ((PlanterName%A_Index% != "None") && (PlanterField%A_Index% != "None") && (nowUnix() >= PlanterHarvestTime%A_Index%))
-			return "a planter to harvest"
+		if ((PlanterName%A_Index% != "None") && (PlanterField%A_Index% != "None") && (nowUnix() >= PlanterHarvestTime%A_Index%)) {
+			if (A_Index != CoconutPaperSlot)
+				return "a planter to harvest"
+			paperDue := 1
+		}
+	;the paper planter comes before the Blender: it is harvested where it
+	;stands, and the Blender is still due after it
+	if paperDue
+		return "the paper planter"
 	if ba_blenderDue()
 		return "the Blender"
 	return ""
@@ -24045,8 +24054,8 @@ ba_blenderDue(){
 ;Go to the planter and sip until something it gives way to is due. Returns 0
 ;when there is nothing to sip - no planter in the slot, or something due now.
 ba_coconutPaperSip(){
-	global CoconutPaperSlot, PlanterName3, SC_Space, youDied
-	local sipFrom, lastRead := 0, misses := 0, why := ""
+	global CoconutPaperSlot, PlanterName3, SC_Space
+	local sipFrom, why
 	if (!ba_coconutPaperSipping() || (PlanterName%CoconutPaperSlot% = "None") || (ba_coconutPaperSipBreak() != ""))
 		return 0
 	nm_updateAction("Planters")
@@ -24054,10 +24063,36 @@ ba_coconutPaperSip(){
 	nm_Reset()
 	nm_setStatus("Traveling", "Paper Planter (Coconut) - to sip")
 	nm_gotoPlanter("coconutpaper")
-	sipFrom := nowUnix()
-	ba_coconutPaperLog("sip_start", , , "sipping")
-	nm_setStatus("Sipping", "Paper Planter (Coconut)")
-	Send "{" SC_Space " down}"
+	loop {
+		sipFrom := nowUnix()
+		ba_coconutPaperLog("sip_start", , , "sipping")
+		nm_setStatus("Sipping", "Paper Planter (Coconut)")
+		Send "{" SC_Space " down}"
+		why := ba_coconutPaperSipOnce()
+		Send "{" SC_Space " up}"
+		ba_coconutPaperLog("sip_end", , , "sipped " (nowUnix() - sipFrom) " s until " why)
+		nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((nowUnix() - sipFrom) / 60) " min - stopped for " why)
+		;The user's rule: the character only leaves when it no longer sees the
+		;planter or something else is due. Its own planter is right above it,
+		;so it is harvested and replanted from here rather than after a reset
+		;and the walk back - 73 seconds a cycle on the user's install, 8
+		;December. Whatever moves the character away on the way - the token
+		;link, a full bag - says so (ba_coconutPaperAtSpot), and that ends it.
+		if (why != "the paper planter")
+			break
+		ba_coconutPaperAtSpot(1)
+		if (!ba_harvestPlanter(CoconutPaperSlot) || !ba_coconutPaperAtSpot()
+			|| (PlanterName%CoconutPaperSlot% = "None") || (ba_coconutPaperSipBreak() != ""))
+			break
+	}
+	ba_coconutPaperAtSpot(0)
+	return 1
+}
+;One stretch of sipping, until something it gives way to: the reason, as the
+;log and the status put it.
+ba_coconutPaperSipOnce(){
+	global SC_Space, youDied
+	local why := "", lastRead := 0, misses := 0
 	loop {
 		Sleep 1000
 		if ((why := ba_coconutPaperSipBreak()) != "")
@@ -24085,10 +24120,17 @@ ba_coconutPaperSip(){
 			Send "{" SC_Space " down}"
 		}
 	}
-	Send "{" SC_Space " up}"
-	ba_coconutPaperLog("sip_end", , , "sipped " (nowUnix() - sipFrom) " s until " why)
-	nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((nowUnix() - sipFrom) / 60) " min - stopped for " why)
-	return 1
+	return why
+}
+;Is the character standing at the paper planter already? Set by sipping just
+;before it hands its own planter to ba_harvestPlanter, cleared by anything
+;that walks away from it - so the harvest skips the reset and the walk only
+;while that is true.
+ba_coconutPaperAtSpot(set := ""){
+	static here := 0
+	if (set != "")
+		here := set
+	return here
 }
 ;A degraded field grows planters more slowly than the planter tables say, by
 ;an amount the game never shows and the wiki only describes in words: every
@@ -24405,6 +24447,7 @@ ba_restockPaperPlanters(){
 ;after the other.
 ba_coconutPaperTokenLink(){
 	global CoconutPaperTokenField, FwdKey, BackKey, LeftKey, RightKey
+	ba_coconutPaperAtSpot(0)
 	nm_updateAction("Planters")
 	nm_setShiftLock(0)
 	nm_Reset()
@@ -24580,9 +24623,12 @@ ba_harvestPlanter(planterNum){
 	planterName:=PlanterName%planterNum%
 	fieldName:=PlanterField%planterNum%
 	nm_setShiftLock(0)
-	nm_Reset(1, ((GatherPlanterLoot = 1) && ((fieldname = "Rose") || (fieldname = "Pine Tree") || (fieldname = "Pumpkin") || (fieldname = "Cactus") || (fieldname = "Spider"))) ? min(20000, (60-HiveBees)*1000) : 0)
-	nm_setStatus("Traveling", planterName . " (" . fieldName . ")")
-	nm_gotoPlanter(ba_planterPath(fieldName, planterNum))
+	;sipping hands the paper planter over from right underneath it
+	if !(ba_isReservedSlot(planterNum) && ba_coconutPaperAtSpot()) {
+		nm_Reset(1, ((GatherPlanterLoot = 1) && ((fieldname = "Rose") || (fieldname = "Pine Tree") || (fieldname = "Pumpkin") || (fieldname = "Cactus") || (fieldname = "Spider"))) ? min(20000, (60-HiveBees)*1000) : 0)
+		nm_setStatus("Traveling", planterName . " (" . fieldName . ")")
+		nm_gotoPlanter(ba_planterPath(fieldName, planterNum))
+	}
 	if (ba_isReservedSlot(planterNum)) {
 		paperGrown := ba_coconutPaperMeasure()
 		;a bar that reads short is the answer already: come back when it says it
@@ -24609,6 +24655,11 @@ ba_harvestPlanter(planterNum){
 		}
 		if (!findPlanter)
 			sendinput "{" SC_Space " up}"
+		;not found from where sipping stood: a reset and the walk settle it, rather
+		;than the phantom check below, which finds the spare Paper planters in the
+		;inventory and clears a slot whose planter is still in the ground
+		if (!findPlanter && ba_coconutPaperAtSpot())
+			return 0
 	} else {
 		while ((A_Index <= 5) && !(findPlanter := (nm_imgSearch("e_button.png",10)[1] = 0)))
 			Sleep 200
@@ -24815,7 +24866,7 @@ ba_harvestPlanter(planterNum){
 			}
 			;no walk-back path exists for the coconut paper spot
 			if (ba_isReservedSlot(planterNum))
-				nm_Reset()
+				nm_Reset(), ba_coconutPaperAtSpot(0)
 			else
 				nm_walkFrom(fieldName)
 			DisconnectCheck()
