@@ -24069,7 +24069,7 @@ ba_blenderDue(){
 ;is harvested from the sipping spot, below, unless that failed last time.
 ba_coconutPaperSip(){
 	global CoconutPaperSlot, PlanterName3, SC_Space
-	local sipFrom, why := ba_coconutPaperSipBreak()
+	local sipFrom, lostFocus, focusNote, why := ba_coconutPaperSipBreak()
 	if (!ba_coconutPaperSipping() || (PlanterName%CoconutPaperSlot% = "None")
 		|| ((why != "") && ((why != "the paper planter") || ba_coconutPaperSipMissed())))
 		return 0
@@ -24083,10 +24083,11 @@ ba_coconutPaperSip(){
 		ba_coconutPaperLog("sip_start", , , "sipping")
 		nm_setStatus("Sipping", "Paper Planter (Coconut)")
 		Send "{" SC_Space " down}"
-		why := ba_coconutPaperSipOnce()
+		why := ba_coconutPaperSipOnce(&lostFocus)
 		Send "{" SC_Space " up}"
-		ba_coconutPaperLog("sip_end", , , "sipped " (nowUnix() - sipFrom) " s until " why)
-		nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((nowUnix() - sipFrom) / 60) " min - stopped for " why)
+		focusNote := lostFocus ? " - Roblox lost focus " lostFocus " times" : ""
+		ba_coconutPaperLog("sip_end", , , "sipped " (nowUnix() - sipFrom) " s until " why focusNote)
+		nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((nowUnix() - sipFrom) / 60) " min - stopped for " why focusNote)
 		;The user's rule: the character only leaves when it no longer sees the
 		;planter or something else is due. Its own planter is right above it,
 		;so it is harvested and replanted from here rather than after a reset
@@ -24109,14 +24110,19 @@ ba_coconutPaperSip(){
 	return 1
 }
 ;One stretch of sipping, until something it gives way to: the reason, as the
-;log and the status put it.
-ba_coconutPaperSipOnce(){
+;log and the status put it. lostFocus counts the checks, a second apart, that
+;found Roblox not in front.
+ba_coconutPaperSipOnce(&lostFocus := 0){
 	global SC_Space, youDied
 	local why := "", lastRead := 0, misses := 0
+	lostFocus := 0
 	loop {
 		Sleep 1000
 		if ((why := ba_coconutPaperSipBreak()) != "")
 			break
+		;looked at before DisconnectCheck, which brings Roblox back to the front
+		if !WinActive("Roblox")
+			lostFocus++
 		if DisconnectCheck() {
 			why := "a disconnection"
 			break
@@ -24137,8 +24143,14 @@ ba_coconutPaperSipOnce(){
 				why := "the planter out of sight"
 				break
 			}
-			Send "{" SC_Space " down}"
 		}
+		;Roblox forgets a held key when it loses focus, and the user saw the
+		;character stand still for minutes, 8 December: until the next read
+		;pressed Space again, up to five minutes later. So it is pressed every
+		;second, which Roblox takes as the key repeating. Only into Roblox: with
+		;another window in front it would type spaces there.
+		if WinActive("Roblox")
+			Send "{" SC_Space " down}"
 	}
 	return why
 }

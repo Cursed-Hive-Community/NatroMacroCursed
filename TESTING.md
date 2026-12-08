@@ -441,6 +441,10 @@ Coconut (Paper) window.
       user's Red install, 7 December 23:16 to 8 December 08:29 UTC, nine
       cycles, every sip_end saying which
 - [ ] it stops for a disconnection or a death `loads`
+- [ ] the character keeps jumping after Roblox loses focus: Space is pressed
+      again every second while Roblox is in front, and each sip_end says
+      how many checks found it out of focus `loads`. Before: it stood still
+      until the next read, up to five minutes, seen by the user 8 December
 - [x] when the paper planter itself is due, it is harvested and replanted
       from where the character stands, without a reset or the walk back
       (73 seconds a cycle on the user's install); with the token link on,
