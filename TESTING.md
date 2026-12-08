@@ -479,6 +479,34 @@ Coconut (Paper) window.
       cycles above it brings each harvest 0.4 minutes earlier on average;
       what it is for is a log that shows the real grow time
 
+### Coconuts on the hotbar, and the token link trip
+
+Asked for on 9 December. The reader is `submacros/extensions/hotbar.ahk`, the
+coconut's picture `nm_image_assets/items/coconut.png`, the strips
+`tools/hotbar-shots`, all cut from the user's Discord screenshots of 7 and 8
+December (1920x1080).
+
+- [x] Windows OCR cannot read these counts `test`: 2 of 48 on the test PC
+- [x] the reader, prototyped in Python on 348 screenshots, read slot 2 as
+      1855 and slot 3 as 2399 every time it read them, and the Paper planters
+      in slot 7 one fewer each planting; every figure it accepted matched a
+      grid exactly, and a smeared frame was refused rather than misread
+      `test` (the prototype, not the AutoHotkey code). One grid had been
+      labelled from a wrong read (49 as 47) and was caught by eye
+- [x] the AutoHotkey reader finds the coconut in slot 6 (match 0.999 to 1)
+      and reads its count, the planters' and slot 2's, on 14 strips: both
+      looks of the hotbar, the smeared frame not read, a black screen
+      finding nothing `test`: NoticeSelfTest, 143 ms a read on the test PC
+- [ ] the count before each paper planter harvest is in the planter log,
+      as "coconuts" rows `loads`
+- [ ] the token link trip is skipped when the count is already above it
+      after the harvest, ends when two reads in a row agree above it, and
+      gives up after 3 minutes; with no count from before, the old 25 turns
+      `loads`
+- [ ] each rise leaves a picture in `settings\coconut_shots`, the newest
+      200 kept `loads`
+- [ ] any window size other than 1920x1080
+
 ### Settings windows closed at start
 
 - [x] every visible window of the macro with a title bar, other than the

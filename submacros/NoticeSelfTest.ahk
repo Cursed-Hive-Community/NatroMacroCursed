@@ -32,6 +32,7 @@ OnError(SelfTestError)
 #Include "Gdip_ImageSearch.ahk"
 #Include "Roblox.ahk"
 #Include "%A_ScriptDir%\extensions\notices.ahk"
+#Include "%A_ScriptDir%\extensions\hotbar.ahk"
 
 ;ext_planterNotice tries Natro's pictures first; not reached here
 nm_imgSearch(*) {
@@ -139,6 +140,28 @@ OnButton(pos, x1, x2) {
 		return 0
 	return (p[1] + 10 >= x1) && (p[1] + 10 <= x2) && (p[2] + 10 >= 598) && (p[2] + 10 <= 645)
 }
+
+;The hotbar (extensions\hotbar.ahk), on the strip ext_hotbarShot captures, cut
+;from the user's Discord screenshots of 7 and 8 December: the coconut in slot
+;6, its count, and two counts that only went one way all day - the Paper
+;planters in slot 7, down by one a planting, and the 1855 of slot 2. "grey" is
+;the hotbar drawn faded, as it was for hours. moving.png is a frame caught in a
+;move, whose figures are smeared: nothing may be read off it, rather than a
+;wrong number. black.png is Roblox reconnecting: no coconut at all.
+for name, want in Map("coconut_30", "6 30 23", "coconut_0_grey", "6 0 22", "coconut_10_grey", "6 10 13"
+	, "coconut_9_grey", "6 9 12", "coconut_18_grey", "6 18 9", "coconut_38", "6 38 8", "coconut_48", "6 48 99"
+	, "coconut_49", "6 49 99", "coconut_59", "6 59 98", "coconut_27", "6 27 96", "coconut_35", "6 35 95"
+	, "coconut_44", "6 44 94", "moving", "6  ", "black", "0  ") {
+	pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\hotbar-shots\" name ".png")
+	score := 0
+	slot := ext_hotbarFind(pBM, "coconut", &score)
+	got := slot " " (slot ? ext_hotbarCount(pBM, slot) : "") " " (slot ? ext_hotbarCount(pBM, 7) : "")
+	if (slot && (name != "moving"))
+		Check(ext_hotbarCount(pBM, 2) = 1855, name ".png: slot 2 reads " ext_hotbarCount(pBM, 2))
+	Gdip_DisposeImage(pBM)
+	Check(got = want, name ".png: coconut in slot, count, planters '" got "', wanted '" want "' (match " Round(score, 3) ")")
+}
+Check(!IsObject(ext_hotbarIcon("no such item")), "an item with no picture is never found")
 
 Report()
 return

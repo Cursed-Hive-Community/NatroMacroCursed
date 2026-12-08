@@ -45,6 +45,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\extensions\notices.ahk"
 #Include "%A_ScriptDir%\extensions\amulet.ahk"
 #Include "%A_ScriptDir%\extensions\update.ahk"
+#Include "%A_ScriptDir%\extensions\hotbar.ahk"
 #Include "%A_ScriptDir%\extensions\fleet.ahk"
 
 #Warn VarUnset, Off
@@ -24490,6 +24491,15 @@ ba_restockPaperPlanters(){
 ;after the other.
 ba_coconutPaperTokenLink(){
 	global CoconutPaperTokenField, FwdKey, BackKey, LeftKey, RightKey
+	local before := ba_coconutPaperBaseline(), now := "", last := "", from, turns := 0
+	;The user's rules, 9 December: the trip is for the coconuts the harvest left
+	;behind, so it is skipped when the hotbar already shows more than before the
+	;harvest, ends as soon as it does, and gives up after 3 minutes rather than
+	;circling a field all night. Two reads in a row must agree: a count is never
+	;taken off one frame. With no count from before the harvest, the old fixed
+	;round of 25 turns.
+	if ((before != "") && ((now := ext_hotbarItemCount("coconut")) != "") && (now > before))
+		return ba_coconutPaperGot(before, now, "already there after the harvest - no trip")
 	ba_coconutPaperAtSpot(0)
 	nm_updateAction("Planters")
 	nm_setShiftLock(0)
@@ -24498,7 +24508,8 @@ ba_coconutPaperTokenLink(){
 	nm_gotoField(CoconutPaperTokenField)
 	Sleep 500
 	nm_setStatus("Collecting", "Token Link")
-	Loop 25 {
+	from := nowUnix()
+	Loop {
 		sendinput "{" RightKey " down}"
 		Sleep 350
 		sendinput "{" RightKey " up}{" BackKey " down}"
@@ -24516,8 +24527,64 @@ ba_coconutPaperTokenLink(){
 		sendinput "{" RightKey " up}{" FwdKey " down}"
 		Sleep 700
 		sendinput "{" FwdKey " up}"
+		turns++
+		if (before = "") {
+			if (turns >= 25)
+				break
+			continue
+		}
+		now := ext_hotbarItemCount("coconut")
+		if ((now != "") && (now > before) && (now = last))
+			return ba_coconutPaperGot(before, now, "after " (nowUnix() - from) " s of token link")
+		last := now
+		if (nowUnix() - from >= 180) {
+			ba_coconutPaperLog("coconuts", , , before " before the harvest - " ((now = "") ? "not read" : now)
+				. " after 3 min of token link - given up")
+			nm_setStatus("Warning", "Token Link: no coconuts in 3 min (" before " before the harvest)")
+			break
+		}
 	}
 	Sleep 500
+}
+;The coconut count before the paper planter's harvest, which the token link
+;trip after it is measured against; "" when it was not read.
+ba_coconutPaperBaseline(set := -1){
+	static n := ""
+	if (set != -1)
+		n := set
+	return n
+}
+;Read the coconut count off the hotbar, and say it in the planter log.
+ba_coconutPaperCount(when){
+	local n := ext_hotbarItemCount("coconut")
+	ba_coconutPaperLog("coconuts", , , ((n = "") ? "not read" : n) " " when)
+	return n
+}
+;The coconuts are in: the log, the status, and a picture of the screen.
+ba_coconutPaperGot(before, now, how){
+	ba_coconutPaperLog("coconuts", , , before " before the harvest - " now " (+" (now - before) ") " how)
+	nm_setStatus("Collected", "Coconuts " before " to " now " (+" (now - before) ") " how)
+	ba_coconutPaperShot(before "-" now)
+}
+;A picture of the Roblox window in settings\coconut_shots, the newest 200 kept:
+;about a week of harvests, 200 KB each.
+ba_coconutPaperShot(tag){
+	global windowX, windowY, windowWidth, windowHeight
+	local dir := A_WorkingDir "\settings\coconut_shots", pBM, names := "", name, n := 0
+	try DirCreate dir
+	GetRobloxClientPos()
+	pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+	try Gdip_SaveBitmapToFile(pBM, dir "\" FormatTime(, "yyyyMMdd_HHmmss") "_" tag ".jpg", 80)
+	Gdip_DisposeImage(pBM)
+	loop files dir "\*.jpg"
+		names .= A_LoopFileName "`n", n++
+	if (n <= 200)
+		return
+	;names start with the time, so in order they are oldest first
+	names := Sort(RTrim(names, "`n"))
+	for name in StrSplit(names, "`n")
+		if (A_Index <= n - 200)
+			try FileDelete dir "\" name
 }
 ;that spot is reached by its own path rather than the coconut field one
 ba_planterPath(fieldName, planterNum){
@@ -24685,6 +24752,9 @@ ba_harvestPlanter(planterNum){
 			return 1
 		}
 	}
+	;what the token link trip after the harvest is measured against
+	if ba_isReservedSlot(planterNum)
+		ba_coconutPaperBaseline(ba_coconutPaperCount("before the harvest"))
 	nm_setStatus("Collecting", (planterName . " (" . fieldName . ")"))
 	if (ba_isReservedSlot(planterNum)) {
 		findPlanter := 0
