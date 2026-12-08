@@ -7438,7 +7438,10 @@ ba_coconutPaperSwitch_(*){
 			return
 		}
 	}
-	if (PlanterName%CoconutPaperSlot% != "None") {
+	;The user's rule, 9 December: the paper planter is never harvested before it
+	;is grown. Only another planter found in the slot is handed over early.
+	if ((PlanterName%CoconutPaperSlot% != "None")
+		&& !((PlanterName%CoconutPaperSlot% = "PaperPlanter") && (PlanterField%CoconutPaperSlot% = "Coconut"))) {
 		PlanterHarvestNow%CoconutPaperSlot% := 1
 		PlanterHarvestTime%CoconutPaperSlot% := nowUnix() - 1
 		IniWrite 1, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" CoconutPaperSlot
@@ -24767,7 +24770,10 @@ ba_harvestPlanter(planterNum){
 
 		Sleep 50 ; wait for game to update frame
 		GetRobloxClientPos(hwnd)
-		if (((HarvestFullGrown = 1) || ba_isReservedSlot(planterNum)) && !PlanterHarvestNow%planterNum%) {
+		;the reserved slot's own Paper planter always says No to an early harvest,
+		;whatever PlanterHarvestNow says (the user's rule, 9 December)
+		paperOwn := ba_isReservedSlot(planterNum) && (planterName = "PaperPlanter")
+		if (((HarvestFullGrown = 1) || ba_isReservedSlot(planterNum)) && (!PlanterHarvestNow%planterNum% || paperOwn)) {
 			;The "not fully grown" dialog takes a moment to come up, and three
 			;screenshots taken back to back can all land before it does. Give it time.
 			loop 6 {

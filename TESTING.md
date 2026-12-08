@@ -499,6 +499,9 @@ Coconut (Paper) window.
       nothing on a capture without a dialog `test`
 - [ ] in game: a planter not yet grown gets No clicked, and a dialog left
       open is closed by the next reset `loads`
+- [ ] the reserved slot's own Paper planter is never harvested early, even
+      with PlanterHarvestNow set, and ticking Coconut (Paper) again no longer
+      hands it over; another planter found in the slot still is `loads`
 
 ### Harvesting a planter that is not full
 
