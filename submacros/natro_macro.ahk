@@ -23125,7 +23125,7 @@ ba_planter(){
 				;recover planters that are collecting same nectar as currentField AND are not placed in currentField
 				if(currentNectar=currentFieldNectar && not HarvestFullGrown && GatherFieldSipping) {
 					Loop 3 { ;3 max positions
-						if(currentField!=PlanterField%A_Index% && currentFieldNectar=PlanterNectar%A_Index%) {
+						if(currentField!=PlanterField%A_Index% && currentFieldNectar=PlanterNectar%A_Index% && !ba_isReservedSlot(A_Index)) {
 							temp1:=PlanterField%A_Index%
 							PlanterHarvestTime%A_Index% := nowUnix()-1
 							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
@@ -23133,10 +23133,15 @@ ba_planter(){
 					}
 				}
 				;recover planters that will overfill nectars
+				;Neither this nor the rule above touches the reserved paper planter. It
+				;is only ever taken fully grown, so they could not harvest it early, only
+				;send the macro to read its bar and come away - twice, since this runs
+				;twice. Sipping fills its Refreshing nectar, and on 8 December that was
+				;21 trips and 25 minutes away from the planter.
 				if (AutomaticHarvestInterval && ((nectarPercent>99)||(nectarPercent>90 && (nectarPercent+estimatedNectarPercent)>110)||(nectarPercent+estimatedNectarPercent)>120)){
 					Loop 3 { ;3 max positions
 						planterNectar:=PlanterNectar%A_Index%
-						if (PlanterNectar=currentNectar) {
+						if ((PlanterNectar=currentNectar) && !ba_isReservedSlot(A_Index)) {
 							PlanterHarvestTime%A_Index% := nowUnix()-1
 							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
 						}
@@ -23150,6 +23155,11 @@ ba_planter(){
 		Loop 3 {
 			if((PlanterHarvestTime%A_Index% < nowUnix()) && (PlanterName%A_Index%!="None") && (PlanterField%A_Index%!="None")){
 				i := A_Index
+				;While sipping, the paper planter is harvested from where the sipping
+				;stands (ba_coconutPaperSip): a trip from here is a reset and a walk to
+				;that same spot. Unless the sipping could not find it from there.
+				if (ba_isReservedSlot(i) && ba_coconutPaperSipping() && !ba_coconutPaperSipMissed())
+					continue
 				Loop 5 {
 					if (ba_harvestPlanter(i) = 1)
 						break
@@ -23170,6 +23180,8 @@ ba_planter(){
 						break
 					}
 				}
+				if ba_isReservedSlot(i)
+					ba_coconutPaperSipMissed(0)
 			}
 		}
 	}
@@ -24053,10 +24065,13 @@ ba_blenderDue(){
 }
 ;Go to the planter and sip until something it gives way to is due. Returns 0
 ;when there is nothing to sip - no planter in the slot, or something due now.
+;The paper planter being due is a reason to go rather than to stay away: it
+;is harvested from the sipping spot, below, unless that failed last time.
 ba_coconutPaperSip(){
 	global CoconutPaperSlot, PlanterName3, SC_Space
-	local sipFrom, why
-	if (!ba_coconutPaperSipping() || (PlanterName%CoconutPaperSlot% = "None") || (ba_coconutPaperSipBreak() != ""))
+	local sipFrom, why := ba_coconutPaperSipBreak()
+	if (!ba_coconutPaperSipping() || (PlanterName%CoconutPaperSlot% = "None")
+		|| ((why != "") && ((why != "the paper planter") || ba_coconutPaperSipMissed())))
 		return 0
 	nm_updateAction("Planters")
 	nm_setShiftLock(0)
@@ -24081,8 +24096,13 @@ ba_coconutPaperSip(){
 		if (why != "the paper planter")
 			break
 		ba_coconutPaperAtSpot(1)
-		if (!ba_harvestPlanter(CoconutPaperSlot) || !ba_coconutPaperAtSpot()
-			|| (PlanterName%CoconutPaperSlot% = "None") || (ba_coconutPaperSipBreak() != ""))
+		;not harvested from here: the planter round takes it, with its reset, its
+		;walk and its retries (ba_planter)
+		if !ba_harvestPlanter(CoconutPaperSlot) {
+			ba_coconutPaperSipMissed(1)
+			break
+		}
+		if (!ba_coconutPaperAtSpot() || (PlanterName%CoconutPaperSlot% = "None") || (ba_coconutPaperSipBreak() != ""))
 			break
 	}
 	ba_coconutPaperAtSpot(0)
@@ -24131,6 +24151,14 @@ ba_coconutPaperAtSpot(set := ""){
 	if (set != "")
 		here := set
 	return here
+}
+;Did the sipping fail to harvest its planter from where it stands? Then the
+;planter round takes it the usual way, and clears this once it has tried.
+ba_coconutPaperSipMissed(set := ""){
+	static missed := 0
+	if (set != "")
+		missed := set
+	return missed
 }
 ;A degraded field grows planters more slowly than the planter tables say, by
 ;an amount the game never shows and the wiki only describes in words: every

@@ -448,6 +448,14 @@ Coconut (Paper) window.
       `loads`. Not found from there, the harvest gives up and the usual
       trip retries, rather than the phantom check clearing the slot
       `loads`
+- [ ] while sipping, the paper planter is never fetched by the planter
+      round: when it is due, the sipping goes to its spot and harvests it
+      there, or reads the bar and stays; only a planter it could not find
+      from there is left to the usual trip `loads`. Before: 21 trips on
+      8 December that read the bar and came away, in pairs
+- [ ] the nectar rules (overfilled nectar, same nectar as the field) no
+      longer send the macro to the paper planter; other planters as before
+      `loads`
 - [x] the bar is read every five minutes, each read marked "sipping" in
       `settings\coconut_paper_log.csv`, with sip_start and sip_end rows
       saying how long and why it stopped; two reads missed in a row, the
