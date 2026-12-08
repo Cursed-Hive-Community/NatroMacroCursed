@@ -436,17 +436,27 @@ Coconut (Paper) window.
 
 - [ ] with it on, the macro does nothing but the planters, the Blender and
       sipping: no gathering, quests, bugs, bosses, Mondo or boosts `loads`
-- [ ] it stands at the paper planter jumping, and stops for a planter that
-      is due - the paper one included - for the Blender, a disconnection
-      or a death `loads`
-- [ ] the bar is read every five minutes, each read marked "sipping" in
+- [x] it stands at the paper planter jumping, and stops for a planter that
+      is due - the paper one included - and for the Blender `real`: the
+      user's Red install, 7 December 23:16 to 8 December 08:29 UTC, nine
+      cycles, every sip_end saying which
+- [ ] it stops for a disconnection or a death `loads`
+- [x] the bar is read every five minutes, each read marked "sipping" in
       `settings\coconut_paper_log.csv`, with sip_start and sip_end rows
-      saying how long and why it stopped; read twice in a row, the macro
-      resets and goes back `loads`
+      saying how long and why it stopped; two reads missed in a row, the
+      macro resets and goes back `real`: same log, "the planter out of
+      sight" at 23:30 after two failed reads
 - [ ] the planter round is not held for Mondo, the night or a boost while
       sipping `loads`
-- [ ] the planter grows faster while sipped - the user's account of the
-      game; the log's grow times will say `game`
+- [x] the planter grows faster while sipped `real`: 51 minutes median
+      between two sipping reads (quartiles 48 to 57) against 1.56 h the
+      day before without; a harvest every 55 minutes instead of 112. It
+      creeps up cycle after cycle (44 to 56 minutes), the field degrading
+      twice as fast as before
+- [ ] the grow time is no longer held at an hour or more while sipping
+      (half an hour is the floor then) `loads`. Replayed on the nine
+      cycles above it brings each harvest 0.4 minutes earlier on average;
+      what it is for is a log that shows the real grow time
 
 ### Harvesting a planter that is not full
 

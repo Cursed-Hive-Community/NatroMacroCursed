@@ -24099,7 +24099,7 @@ ba_coconutPaperSip(){
 ;Every other slot keeps the table value it has always used.
 ba_effectiveGrowTime(planterNum, tableHours, progress){
 	global CoconutPaperPlantedAt
-	local inGround, measured
+	local inGround, measured, least
 	if (!ba_isReservedSlot(planterNum) || !CoconutPaperPlantedAt)
 		return tableHours
 	inGround := (nowUnix() - CoconutPaperPlantedAt) / 3600
@@ -24107,9 +24107,14 @@ ba_effectiveGrowTime(planterNum, tableHours, progress){
 	;misreading would swing the answer by days - so come back after twice as long
 	;instead, which walks up to even the 48 hour cap in a handful of visits
 	measured := (progress > 0.02) ? (inGround / progress) : (2 * inGround)
-	;it can only ever be slower than the hour the tables give, and never by more
-	;than the 48 hour cap the field can carry
-	return Min(tableHours + 48, Max(tableHours, measured))
+	;Left to itself it can only ever be slower than the hour the tables give.
+	;Sipped from, it is faster: 44 to 61 minutes over its first nine cycles on
+	;the user's install, 8 December, and a floor of an hour pushed every one of
+	;those reads up to it. Half the table is the floor then - low enough for
+	;what sipping does, high enough that a misread bar cannot call the planter
+	;back absurdly early. Never more than the 48 hour cap the field can carry.
+	least := ba_coconutPaperSipping() ? tableHours / 2 : tableHours
+	return Min(tableHours + 48, Max(least, measured))
 }
 ;the Coconut (Paper) slot is reserved: the automatic algorithm leaves it
 ;alone and it always holds a Paper planter placed at the coconut paper spot
