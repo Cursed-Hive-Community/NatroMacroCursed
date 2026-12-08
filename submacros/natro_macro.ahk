@@ -25569,6 +25569,31 @@ Background(){
  * Force start: errors/info are suppressed.
  * RC start: errors/info are sent to status instead of msgboxes.
  */
+;Every settings window stays on top and opens in the middle of the screen,
+;over the part of Roblox the checks read: the disconnection, the hive prompt,
+;a planter's Yes and No. The Coconut (Paper) one, left open on 8 December,
+;blinded the macro for an hour - nine resets and a reconnection, seven times
+;over - until it was closed. So they are closed when the macro starts, each
+;through its own Close, as its X would. Windows without a title bar (the
+;status bar, the overlays) stay, and so do message boxes.
+ext_closeSettingsWindows(){
+	global MainGui
+	local hwnd, style, closed := 0, detect := A_DetectHiddenWindows
+	;listed hidden ones too and sorted by their own style below: without it a
+	;test over SSH listed none at all, visible ones included
+	DetectHiddenWindows 1
+	for hwnd in WinGetList("ahk_class AutoHotkeyGUI ahk_pid " ProcessExist()) {
+		style := WinGetStyle(hwnd)
+		;WS_VISIBLE, and WS_CAPTION, which is two bits
+		if ((hwnd != MainGui.Hwnd) && (style & 0x10000000) && ((style & 0xC00000) = 0xC00000)) {
+			try WinClose(hwnd)
+			closed++
+		}
+	}
+	DetectHiddenWindows detect
+	if closed
+		nm_setStatus("Closing", closed " settings window" ((closed > 1) ? "s" : "") " left open over Roblox")
+}
 start(*){
 	global
 	UnlockStartButton() => (MainGui["StartButton"].Enabled := 1, Hotkey(StartHotkey, "On"), nm_LockTabs(0), nm_setStatus("Error", "Incorrect Roblox Configuration"))
@@ -25578,6 +25603,7 @@ start(*){
 	MainGui["StartButton"].Enabled := 0
 	Hotkey StartHotkey, "Off"
 	nm_setStatus("Begin", "Macro")
+	ext_closeSettingsWindows()
 
 	;//todo: make startup errors an array
 	

@@ -473,6 +473,16 @@ Coconut (Paper) window.
       cycles above it brings each harvest 0.4 minutes earlier on average;
       what it is for is a log that shows the real grow time
 
+### Settings windows closed at start
+
+- [x] every visible window of the macro with a title bar, other than the
+      main one, is closed through its own Close, and the log says how many;
+      the status bar, a never-shown window and the main window stay `test`:
+      a throwaway script on the test PC, 8 December, with the function
+      copied in, one owned window that hides and one unowned that destroys
+- [ ] it happens on a real Start, Roblox running, with the Coconut (Paper)
+      window open `loads`
+
 ### Harvesting a planter that is not full
 
 The Yes button matched every pixel of a user's screenshot of the dialog, by a
