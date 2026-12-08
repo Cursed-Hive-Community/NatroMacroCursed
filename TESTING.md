@@ -489,6 +489,17 @@ Coconut (Paper) window.
 - [ ] it happens on a real Start, Roblox running, with the Coconut (Paper)
       window open `loads`
 
+### The No button of a Yes/No dialog
+
+- [x] Windows OCR does not read "No" (white on red) `test`: the user's
+      capture of 8 December 23:02, the reset's search replayed on the test
+      PC, "Yes" found, "No" never, plain or inverted
+- [x] nm_OCRFindNo finds it by colour right of "Yes", in the reset's region
+      and in the harvest's, on the red of the button (1011,580, C9271C);
+      nothing on a capture without a dialog `test`
+- [ ] in game: a planter not yet grown gets No clicked, and a dialog left
+      open is closed by the next reset `loads`
+
 ### Harvesting a planter that is not full
 
 The Yes button matched every pixel of a user's screenshot of the dialog, by a

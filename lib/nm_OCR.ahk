@@ -376,6 +376,40 @@ nm_OCRFindWord(pBitmap, word, &pos?, minX := 0) {
 	return 0
 }
 
+; Finds the No button of a Yes/No dialog. Its white label on red is a word Windows OCR does not read: on the
+; user's capture of 8 December it found "Yes" and never "No", plain or inverted, so a "Harvest the Planter
+; before it's done growing?" dialog stayed open through nine resets and a reopening of Roblox. The label is
+; still tried first; failing that, the red button is found by its colour, right of "Yes" on the same line.
+; Returns 1 and sets pos to "x,y", a point on the button in pBitmap coordinates, or 0 with no Yes/No dialog.
+nm_OCRFindNo(pBitmap, &pos?) {
+	if !nm_OCRFindWord(pBitmap, "Yes", &yes)
+		return 0
+	if nm_OCRFindWord(pBitmap, "No", &pos, StrSplit(yes, ",")[1] + 1)
+		return 1
+	x0 := StrSplit(yes, ",")[1], y0 := StrSplit(yes, ",")[2], w := Gdip_GetImageWidth(pBitmap), h := Gdip_GetImageHeight(pBitmap)
+	; a few lines through the label's height, the first with a red redRun long enough to be a button
+	for dy in [4, 10, 16, 22] {
+		if ((y := y0 + dy) >= h)
+			break
+		redRun := 0
+		loop (w - x0) {
+			x := x0 + A_Index - 1, argb := Gdip_GetPixel(pBitmap, x, y)
+			r := (argb >> 16) & 0xFF, g := (argb >> 8) & 0xFF, b := argb & 0xFF
+			if ((r >= 140) && (r - g >= 80) && (r - b >= 80)) {
+				redRun++
+				continue
+			}
+			if (redRun >= 15) {
+				pos := (x - redRun//2) "," y
+				nm_OCR_Log("button No at " pos " (by its colour)")
+				return 1
+			}
+			redRun := 0
+		}
+	}
+	return 0
+}
+
 ; ---------------------------------------------------------------------------
 ; TIMERS
 ; ---------------------------------------------------------------------------

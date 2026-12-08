@@ -13043,7 +13043,7 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		for k, v in UIElements
 		{
 			if (k = "YesNoPrompt")
-				found := nm_OCRFindWord(pBMMid, "Yes") && nm_OCRFindWord(pBMMid, "No", &Pos) && (Pos := (StrSplit(Pos, ",")[1] + mx) "," (StrSplit(Pos, ",")[2] + my))
+				found := nm_OCRFindNo(pBMMid, &Pos) && (Pos := (StrSplit(Pos, ",")[1] + mx) "," (StrSplit(Pos, ",")[2] + my))
 			else if (k = "FeedWindow")
 				found := nm_OCRFindWord(pBMMid, "Feed") && Gdip_ImageSearch(pBMScreen, bitmaps[v.ToClose], &Pos)
 			else
@@ -24772,7 +24772,7 @@ ba_harvestPlanter(planterNum){
 			;screenshots taken back to back can all land before it does. Give it time.
 			loop 6 {
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (nm_OCRFindWord(pBMScreen, "No", &pos) = 1) {
+				if (nm_OCRFindNo(pBMScreen, &pos) = 1) {
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 					Sleep 150
 					Click
@@ -25449,7 +25449,7 @@ mp_HarvestPlanter(PlanterIndex) {
 		if ((PlanterHarvestFull%PlanterIndex% == "Full") && !PlanterHarvestNow%PlanterIndex%) {
 			loop 3 {
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (nm_OCRFindWord(pBMScreen, "No", &pos) = 1) {
+				if (nm_OCRFindNo(pBMScreen, &pos) = 1) {
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 					Sleep 150
 					Click
