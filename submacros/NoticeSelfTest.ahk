@@ -142,24 +142,30 @@ OnButton(pos, x1, x2) {
 }
 
 ;The hotbar (extensions\hotbar.ahk), on the strip ext_hotbarShot captures, cut
-;from the user's Discord screenshots of 7 and 8 December: the coconut in slot
-;6, its count, and two counts that only went one way all day - the Paper
-;planters in slot 7, down by one a planting, and the 1855 of slot 2. "grey" is
-;the hotbar drawn faded, as it was for hours. moving.png is a frame caught in a
-;move, whose figures are smeared: nothing may be read off it, rather than a
-;wrong number. black.png is Roblox reconnecting: no coconut at all.
-for name, want in Map("coconut_30", "6 30 23", "coconut_0_grey", "6 0 22", "coconut_10_grey", "6 10 13"
-	, "coconut_9_grey", "6 9 12", "coconut_18_grey", "6 18 9", "coconut_38", "6 38 8", "coconut_48", "6 48 99"
-	, "coconut_49", "6 49 99", "coconut_59", "6 59 98", "coconut_27", "6 27 96", "coconut_35", "6 35 95"
-	, "coconut_44", "6 44 94", "moving", "6  ", "black", "0  ") {
+;from the user's Discord screenshots of 7 to 9 December. Each line: the slot
+;the coconut is found in, its count, the Paper planters of slot 7, then slots 2
+;and 5. "grey" is the hotbar drawn faded, as it was for hours. 62, 66 and 67
+;put a figure where the first grids never saw it: 66 is the count the trip of
+;9 December could not read. Slot 5 of coconut_0_grey and coconut_30 is 887,
+;which a grid filed under 8 read as 888. moving.png was taken for a smeared
+;frame; it reads plainly, and these are its figures. blurred.png is the hotbar
+;under a menu's blur and black.png Roblox reconnecting: nothing read off
+;either, rather than a wrong number.
+for name, want in Map("coconut_30", "6 30 23 1855 887", "coconut_0_grey", "6 0 22 1855 887"
+	, "coconut_10_grey", "6 10 13 1855 890", "coconut_9_grey", "6 9 12 1855 890", "coconut_18_grey", "6 18 9 1855 891"
+	, "coconut_38", "6 38 8 1855 891", "coconut_48", "6 48 99 1855 891", "coconut_49", "6 49 99 1855 891"
+	, "coconut_59", "6 59 98 1855 891", "coconut_27", "6 27 96 1855 896", "coconut_35", "6 35 95 1855 896"
+	, "coconut_44", "6 44 94 1855 896", "coconut_62", "6 62 92 1855 896", "coconut_66", "6 66 86 299 902"
+	, "coconut_67", "6 67 86 299 902", "moving", "6 18 9 1855 891", "blurred", "", "black", "") {
 	pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\hotbar-shots\" name ".png")
 	score := 0
 	slot := ext_hotbarFind(pBM, "coconut", &score)
-	got := slot " " (slot ? ext_hotbarCount(pBM, slot) : "") " " (slot ? ext_hotbarCount(pBM, 7) : "")
-	if (slot && (name != "moving"))
-		Check(ext_hotbarCount(pBM, 2) = 1855, name ".png: slot 2 reads " ext_hotbarCount(pBM, 2))
+	got := slot ? (slot " " ext_hotbarCount(pBM, slot) " " ext_hotbarCount(pBM, 7) " " ext_hotbarCount(pBM, 2) " " ext_hotbarCount(pBM, 5)) : ""
+	;"nothing read": no coconut found, or one found with no count on it
+	blank := !slot || (ext_hotbarCount(pBM, slot) = "")
 	Gdip_DisposeImage(pBM)
-	Check(got = want, name ".png: coconut in slot, count, planters '" got "', wanted '" want "' (match " Round(score, 3) ")")
+	Check((want = "") ? blank : (got = want)
+		, name ".png: coconut slot, count, planters, slots 2 and 5 '" got "', wanted '" want "' (match " Round(score, 3) ")")
 }
 Check(!IsObject(ext_hotbarIcon("no such item")), "an item with no picture is never found")
 

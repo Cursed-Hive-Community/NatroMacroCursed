@@ -24541,6 +24541,8 @@ ba_coconutPaperTokenLink(){
 			ba_coconutPaperLog("coconuts", , , before " before the harvest - " ((now = "") ? "not read" : now)
 				. " after 3 min of token link - given up")
 			nm_setStatus("Warning", "Token Link: no coconuts in 3 min (" before " before the harvest)")
+			;the hotbar as it was, for whoever has to find out why
+			ba_coconutPaperShot(before "-given_up")
 			break
 		}
 	}

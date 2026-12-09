@@ -483,25 +483,32 @@ Coconut (Paper) window.
 
 Asked for on 9 December. The reader is `submacros/extensions/hotbar.ahk`, the
 coconut's picture `nm_image_assets/items/coconut.png`, the strips
-`tools/hotbar-shots`, all cut from the user's Discord screenshots of 7 and 8
+`tools/hotbar-shots`, all cut from the user's Discord screenshots of 6 to 9
 December (1920x1080).
 
 - [x] Windows OCR cannot read these counts `test`: 2 of 48 on the test PC
-- [x] the reader, prototyped in Python on 348 screenshots, read slot 2 as
-      1855 and slot 3 as 2399 every time it read them, and the Paper planters
-      in slot 7 one fewer each planting; every figure it accepted matched a
-      grid exactly, and a smeared frame was refused rather than misread
-      `test` (the prototype, not the AutoHotkey code). One grid had been
-      labelled from a wrong read (49 as 47) and was caught by eye
-- [x] the AutoHotkey reader finds the coconut in slot 6 (match 0.999 to 1)
-      and reads its count, the planters' and slot 2's, on 14 strips: both
-      looks of the hotbar, the smeared frame not read, a black screen
-      finding nothing `test`: NoticeSelfTest, 143 ms a read on the test PC
-- [ ] the count before each paper planter harvest is in the planter log,
-      as "coconuts" rows `loads`
-- [ ] the token link trip is skipped when the count is already above it
-      after the harvest, ends when two reads in a row agree above it, and
-      gives up after 3 minutes; with no count from before, the old 25 turns
+- [x] the first grids, cut from counts 0 to 59, were not enough `real`: on
+      9 December the trip gave up on 56 to 66, the first 6 of 66 being 3
+      cells from its grid; and one grid of a 7 was filed under 8, so 887
+      read as 888 on 40 screenshots of 7 and 8 December. The "smeared
+      frame" of the first fixtures reads plainly: 18, and 9 planters
+- [x] the grids now come from 600 screenshots, every count labelled by eye
+      or by its run; with all screenshots of the count being read held back,
+      2839 of 2891 counts read and none wrong `test` (Python port of the
+      AutoHotkey code, same results on the strips tried in both)
+- [x] the AutoHotkey reader finds the coconut in slot 6 (match 0.998 to 1)
+      and reads its count, the planters' and slots 2 and 5, on 18 strips:
+      both looks of the hotbar, 62, 66 and 67, 887; a blurred hotbar and a
+      black screen give nothing `test`: NoticeSelfTest on the test PC
+- [x] the count before each paper planter harvest is in the planter log,
+      as "coconuts" rows `real`: Red, 9 December, 47 and 56
+- [x] the trip ends when two reads in a row agree above the count from
+      before `real`: Red, 9 December 10:44, 47 to 56 after 18 s
+- [x] it gives up after 3 minutes `real`: Red, 9 December 12:54, on the
+      66 it could not read (before the new grids)
+- [ ] the trip is skipped when the count is already above it after the
+      harvest; with no count from before, the old 25 turns `loads`
+- [ ] a give-up leaves a picture `_given_up` in `settings\coconut_shots`
       `loads`
 - [ ] each rise leaves a picture in `settings\coconut_shots`, the newest
       200 kept `loads`
