@@ -493,6 +493,31 @@ Coconut (Paper) window.
       cycles above it brings each harvest 0.4 minutes earlier on average;
       what it is for is a log that shows the real grow time
 
+### Goals, and the Blender's modes
+
+Asked for on 9 December: a list of goals (item and target, or a preset such
+as the Coconut Belt), their progress and a date, and a Blender mode None,
+Basic or Auto in a Blender sub-tab of Collect/Kill.
+
+- [x] Auto's batch: 20, or what the target still needs, and only with
+      enough of the ingredient; a drink worth 10 coconuts, so a craft is no
+      change and a token link is +10; the rate over the last day and the
+      date it gives `test`: ExtensionSelfTest
+- [x] the Tropical Drink found in slot 5 of the 16 hotbar strips, faded or
+      not, and on neither the blurred nor the black one `test`:
+      NoticeSelfTest
+- [x] the sub-tab's controls built and driven: preset, counts, no date
+      without a rate and one with, one report a day, Auto held at 66
+      coconuts and 20 at 216, the last 5, back to Basic with the ini's
+      slots, None `test`: a throwaway harness on the test PC that builds
+      the sub-tab's own code with stand-ins for Natro's slot controls
+- [ ] the Collect, Kill and Blender sub-tabs switch in the real window,
+      Natro's slots where they were `loads`
+- [ ] Auto crafts 20 Tropical Drinks in game once 200 coconuts are read,
+      claims them, and Basic's slots are untouched in the ini `loads`
+- [ ] the daily Goals message reaches Discord `loads`
+- [ ] None: no blender trip at all, sipping included `loads`
+
 ### The paper planter's growth bar
 
 - [x] a two tone bar in sight wins over the finished green: the frame that

@@ -169,6 +169,18 @@ for name, want in Map("coconut_30", "6 30 23 1855 887", "coconut_0_grey", "6 0 2
 		, name ".png: coconut slot, count, planters, slots 2 and 5 '" got "', wanted '" want "' (match " Round(score, 3) ")")
 }
 Check(!IsObject(ext_hotbarIcon("no such item")), "an item with no picture is never found")
+;The Tropical Drink's picture, cut from slot 5 of coconut_30, for the goals
+;(extensions\goals.ahk): found in slot 5 of every strip that shows the
+;hotbar, faded or not, and nowhere on the blurred one or the black one.
+for name in ["coconut_30", "coconut_0_grey", "coconut_10_grey", "coconut_9_grey", "coconut_18_grey", "coconut_38", "coconut_48"
+	, "coconut_49", "coconut_59", "coconut_27", "coconut_35", "coconut_44", "coconut_62", "coconut_66", "coconut_67", "moving", "blurred", "black"] {
+	pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\hotbar-shots\" name ".png")
+	score := 0
+	slot := ext_hotbarFind(pBM, "TropicalDrink", &score)
+	Gdip_DisposeImage(pBM)
+	want := ((name = "blurred") || (name = "black")) ? 0 : 5
+	Check(slot = want, name ".png: Tropical Drink in slot " slot ", wanted " want " (match " Round(score, 3) ")")
+}
 
 ;The paper planter's label (extensions\paperbar.ahk), on the top half of the
 ;user's Discord captures of 8 and 9 December - the half that is searched. The

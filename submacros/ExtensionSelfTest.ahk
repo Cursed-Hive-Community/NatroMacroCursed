@@ -45,6 +45,7 @@ OnError(SelfTestError)
 #Include "%A_ScriptDir%\extensions\boostlease.ahk"
 #Include "%A_ScriptDir%\extensions\interrupts.ahk"
 #Include "%A_ScriptDir%\extensions\blender.ahk"
+#Include "%A_ScriptDir%\extensions\goals.ahk"
 #Include "%A_ScriptDir%\extensions\guidshots.ahk"
 
 ;The extensions call into Natro for the half of their work that moves the
@@ -284,6 +285,49 @@ ExpectEq(plan[2], 0, "blender plan: an empty slot has none")
 
 ExpectEq(ext_blenderLabel(20, "Infinite", 0), "(20) [∞]", "blender label: as stock Natro writes it")
 ExpectEq(ext_blenderLabel(20, 3, 110), "(20) [3] 110m", "blender label: with a wait")
+
+;--- goals and the blender's auto mode ---------------------------------------
+;
+;The user's case, 9 December: 907 Tropical Drinks of 1,500 and the coconuts
+;coming in ten at a harvest. A batch is 20, or what is left to make.
+AutoN(made, target, have, want, what) {
+	ExpectEq(ext_blenderAutoAmount(made, target, have, 10), want, what)
+}
+AutoN(907, 1500, 199, 0, "auto: 199 coconuts are not 20 drinks")
+AutoN(907, 1500, 200, 20, "auto: 200 are")
+AutoN(907, 1500, 450, 20, "auto: never more than 20 at a time")
+AutoN(1490, 1500, 100, 10, "auto: the last 10 need only 100")
+AutoN(1490, 1500, 99, 0, "auto: and not 99")
+AutoN(1500, 1500, 500, 0, "auto: nothing past the target")
+AutoN(1600, 1500, 500, 0, "auto: nor above it")
+
+tracked := Map("TropicalDrink", 1, "Coconut", 1)
+w := ext_goalsWorth("TropicalDrink", tracked)
+ExpectEq(w[1] ":" w[2], "Coconut:10", "goals: a drink is worth ten coconuts")
+w := ext_goalsWorth("TropicalDrink", Map("TropicalDrink", 1))
+ExpectEq(w[1] ":" w[2], "TropicalDrink:1", "goals: or itself, coconuts not being a goal")
+w := ext_goalsWorth("Coconut", tracked)
+ExpectEq(w[1] ":" w[2], "Coconut:1", "goals: a coconut is a coconut")
+
+;a craft of 5 drinks from 50 coconuts is neither progress nor loss; a token
+;link of 10 is 10
+worth := Map("TropicalDrink", ["Coconut", 10], "Coconut", ["Coconut", 1])
+pts := ext_goalsSeries([[0, "Coconut", 66], [10, "TropicalDrink", 902], [20, "Coconut", 16], [30, "TropicalDrink", 907], [40, "Coconut", 26]], worth)["Coconut"]
+ExpectEq(pts.Length, 4, "goals series: a point once both are read")
+ExpectEq(pts[1][2], 9086, "goals series: 66 coconuts and 902 drinks")
+ExpectEq(pts[3][2], 9086, "goals series: the craft, once claimed, is no change")
+ExpectEq(pts[4][2], 9096, "goals series: the token link is ten")
+
+pts := [[0, 9000], [3600, 9020], [36000, 9060]]
+ExpectEq(ext_goalsPerDay(pts, 36000), 144, "goals rate: 60 in ten hours is 144 a day")
+ExpectEq(ext_goalsPerDay([[0, 9000], [3600, 9020]], 3600), "", "goals rate: an hour is too little")
+pts := [[0, 9000], [86400, 9150], [100800, 9200]]
+ExpectEq(ext_goalsPerDay(pts, 172800), 300, "goals rate: from the last point a day old, 50 in four hours")
+ExpectEq(ext_goalsDoneAt(6364, 150, 0), Round(6364 / 150 * 86400), "goals: 6364 at 150 a day")
+ExpectEq(ext_goalsDoneAt(0, 150, 0), 0, "goals: done")
+ExpectEq(ext_goalsDoneAt(10, "", 0), "", "goals: nothing coming in, no date")
+ExpectEq(ext_goalsItemOf("Tropical Drink"), "TropicalDrink", "goals: the game's name gives the item")
+ExpectEq(ext_goalsPreset("Coconut Belt").Length, 2, "goals: the Coconut Belt preset")
 
 ;--- the guiding star screenshots --------------------------------------------
 ;

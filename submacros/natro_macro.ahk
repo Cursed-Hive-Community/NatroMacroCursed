@@ -47,6 +47,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\extensions\update.ahk"
 #Include "%A_ScriptDir%\extensions\hotbar.ahk"
 #Include "%A_ScriptDir%\extensions\paperbar.ahk"
+#Include "%A_ScriptDir%\extensions\goals.ahk"
 #Include "%A_ScriptDir%\extensions\fleet.ahk"
 
 #Warn VarUnset, Off
@@ -721,7 +722,19 @@ nm_importConfig()
 		, "BlenderWait3", 0
 		, "BlenderNext1", 0
 		, "BlenderNext2", 0
-		, "BlenderNext3", 0)
+		, "BlenderNext3", 0
+		, "BlenderMode", 1
+		, "BlenderAutoAmount", 0)
+	config["Goals"] := Map("GoalPreset", "None"
+		, "GoalItem1", "None"
+		, "GoalItem2", "None"
+		, "GoalItem3", "None"
+		, "GoalItem4", "None"
+		, "GoalTarget1", 0
+		, "GoalTarget2", 0
+		, "GoalTarget3", 0
+		, "GoalTarget4", 0
+		, "LastGoalsReport", 0)
 
 	config["Boost"] := Map("FieldBoostStacks", 0
 		, "FieldBooster1", "None"
@@ -3196,8 +3209,9 @@ SetLoadingProgress(30)
 ;------------------------
 TabCtrl.UseTab("Collect/Kill")
 ;sub-tabs
-MainGui.Add("Button", "x4 y21 w246 h18 vCollectSubTab Disabled", "Collect").OnEvent("Click", nm_CollectKillButton)
-MainGui.Add("Button", "x250 y21 w246 h18 vKillSubTab", "Kill").OnEvent("Click", nm_CollectKillButton)
+MainGui.Add("Button", "x4 y21 w164 h18 vCollectSubTab Disabled", "Collect").OnEvent("Click", nm_CollectKillButton)
+MainGui.Add("Button", "x168 y21 w164 h18 vKillSubTab", "Kill").OnEvent("Click", nm_CollectKillButton)
+MainGui.Add("Button", "x332 y21 w164 h18 vBlenderSubTab", "Blender").OnEvent("Click", nm_CollectKillButton)
 ;collect
 MainGui.SetFont("w700")
 MainGui.Add("GroupBox", "x5 y42 w125 h124 vCollectGroupBox", "Collect")
@@ -3271,7 +3285,7 @@ else
 , Map("accept", "application/vnd.github.v3.raw", "X-GitHub-Api-Version", "2022-11-28"))
 ;Blender
 MainGui.SetFont("w700")
-MainGui.Add("GroupBox", "x305 y42 w190 h105 vBlenderGroupBox", "Blender")
+MainGui.Add("GroupBox", "x305 y42 w190 h105 vBlenderGroupBox Hidden", "Blender")
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 loop 3 {
 	xCoords := 256 + (62 * A_index)
@@ -3305,6 +3319,45 @@ MainGui.Add("Button", "x312 y95 w18 h18 vBlenderLeft Hidden", "<").OnEvent("Clic
 MainGui.Add("Button", "x385 y95 w18 h18 vBlenderRight Hidden", ">").OnEvent("Click", ba_AddBlenderItemButton)
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.Add("Button", "x318 y125 w80 h16 +Center vBlenderAddSlot Hidden").OnEvent("Click", ba_AddBlenderItem)
+;The Blender sub-tab (asked for on 9 December): the mode, None, Basic or Auto,
+;as the Planters tab has its own; the goals Auto crafts toward and whose
+;progress is shown here and sent to Discord once a day; Natro's three slots on
+;the right, for Basic. Everything is hidden until the sub-tab is chosen
+;(ba_blenderTabShow).
+MainGui.SetFont("w700")
+MainGui.Add("GroupBox", "x5 y42 w295 h50 vBlenderModeGroupBox Hidden", "Blender Mode")
+MainGui.Add("GroupBox", "x5 y95 w295 h141 vGoalsGroupBox Hidden", "Goals")
+MainGui.SetFont("s8 cDefault Norm", "Tahoma")
+MainGui.Add("Slider", "x10 y56 w124 h19 vBlenderMode Range0-2 AltSubmit Thick16 TickInterval1 Page1 Hidden Disabled", BlenderMode).OnEvent("Change", ba_blenderModeChange)
+MainGui.Add("Text", "x12 y74 h14 cRed +BackgroundTrans vBlenderModeNone Hidden", "None")
+MainGui.Add("Text", "x57 y74 h14 c0xFF9200 +BackgroundTrans vBlenderModeBasic Hidden", "Basic")
+MainGui.Add("Text", "x107 y74 h14 cGreen +BackgroundTrans vBlenderModeAuto Hidden", "Auto")
+MainGui.Add("Text", "x140 y54 w155 h34 c808080 +BackgroundTrans vBlenderModeText Hidden", ba_blenderModeText(BlenderMode))
+MainGui.Add("Text", "x312 y60 w176 h80 +BackgroundTrans vBlenderAutoText Hidden", "")
+MainGui.Add("Text", "x12 y113 +BackgroundTrans vGoalPresetText Hidden", "Preset:")
+(GuiCtrl := MainGui.Add("DropDownList", "x52 y109 w110 vGoalPreset Hidden Disabled", ext_goalsPresetNames())).Section := "Goals"
+try GuiCtrl.Text := GoalPreset
+GuiCtrl.OnEvent("Change", nm_saveConfig)
+MainGui.Add("Button", "x166 y109 w50 h21 vGoalApply Hidden Disabled", "Apply").OnEvent("Click", ba_goalsApplyPreset)
+MainGui.Add("Text", "x12 y134 +BackgroundTrans vGoalHeadItem Hidden", "Item")
+MainGui.Add("Text", "x114 y134 +BackgroundTrans vGoalHeadTarget Hidden", "Target")
+MainGui.Add("Text", "x166 y134 +BackgroundTrans vGoalHeadNow Hidden", "Now")
+MainGui.Add("Text", "x214 y134 +BackgroundTrans vGoalHeadDate Hidden", "Done by")
+loop 4 {
+	y := 148 + 21*(A_Index-1)
+	GuiCtrl := MainGui.Add("DropDownList", "x10 y" y " w100 vGoalItem" A_Index " Hidden Disabled", ["None"])
+	for item in ext_goalsItems()
+		GuiCtrl.Add([ext_goalsName(item)])
+	try GuiCtrl.Text := ext_goalsName(ext_goalsItemOf(GoalItem%A_Index%))
+	catch
+		GuiCtrl.Text := "None"
+	GuiCtrl.OnEvent("Change", ba_goalItemChange)
+	(GuiCtrl := MainGui.Add("Edit", "x114 y" y " w46 h20 Number Limit5 vGoalTarget" A_Index " Hidden Disabled", GoalTarget%A_Index%)).Section := "Goals"
+	GuiCtrl.OnEvent("Change", ba_goalTargetChange)
+	MainGui.Add("Text", "x166 y" (y+3) " w44 +BackgroundTrans vGoalNow" A_Index " Hidden", "")
+	MainGui.Add("Text", "x214 y" (y+3) " w82 +BackgroundTrans vGoalDate" A_Index " Hidden", "")
+}
+ba_goalsShow()
 
 ;KILL
 ;bugrun
@@ -4045,6 +4098,7 @@ nm_TabGatherUnLock(){
 }
 nm_TabCollectLock(){
 	global
+	ba_blenderTabLock(0)
 	;collect
 	MainGui["BlenderAddSlot"].Enabled := 0
 	MainGui["BlenderAdd1"].Enabled := 0
@@ -4136,6 +4190,7 @@ nm_TabCollectLock(){
 }
 nm_TabCollectUnLock(){
 	global
+	ba_blenderTabLock(1)
 	;collect
 	MainGui["BlenderAddSlot"].Enabled := 1
 	MainGui["BlenderAdd1"].Enabled := 1
@@ -5417,7 +5472,7 @@ nm_WebhookEasterEgg(){
 ; ------------------------
 nm_CollectKillButton(GuiCtrl, *){
 	global
-	static CollectControls := ["CollectGroupBox","DispensersGroupBox","BeesmasGroupBox","BlenderGroupBox","BeesmasFailImage","BeesmasImage"
+	static CollectControls := ["CollectGroupBox","DispensersGroupBox","BeesmasGroupBox","BeesmasFailImage","BeesmasImage"
 		,"ClockCheck","MondoBuffCheck","MondoAction","AntPassCheck","AntPassPointText","AntPassBuyCheck","AntPassAction","RoboPassCheck","HoneystormCheck"
 		,"HoneyDisCheck","TreatDisCheck","BlueberryDisCheck","StrawberryDisCheck","CoconutDisCheck","RoyalJellyDisCheck","GlueDisCheck"
 		,"MALeft","MARight","APALeft","APARight"
@@ -5432,23 +5487,20 @@ nm_CollectKillButton(GuiCtrl, *){
 		,"BabyLovePicture1","BabyLovePicture2","KingBeetleAmuletMode","ShellAmuletMode","KingBeetleAmuPicture","ShellAmuPicture","KingBeetleAmuletModeText","ShellAmuletModeText"
 		,"ChickLevelTextLabel","ChickLevelText","ChickLevel","SnailHPText","SnailHealthEdit","SnailHealthText","ChickHPText","ChickHealthEdit","ChickHealthText","SnailTimeText","SnailTimeUpDown","ChickTimeText","ChickTimeUpDown"
 		,"BossConfigHelp","TextLineBosses1","TextLineBosses2","TextLineBosses3","TextBosses1","TextBosses2","TextBosses3"]
-	, BlenderMain := ["BlenderItem1Picture", "BlenderItem2Picture", "BlenderItem3Picture", "BlenderAdd1", "BlenderAdd2", "BlenderAdd3", "BlenderData1", "BlenderData2", "BlenderData3"]
-	, BlenderSide := ["BlenderAmount", "BlenderAmountNum", "BlenderAmountText"
-		, "BlenderRepeatText", "BlenderIndex", "BlenderIndexNum"
-		, "BlenderItem", "BlenderLeft", "BlenderRight", "BlenderAddSlot", "BlenderIndexOption"
-		, "blenderline1", "blenderline2", "blenderline3", "blenderline4", "BlenderWaitText", "BlenderWaitNum", "BlenderWait", "BlenderWaitUnit"]
 	, MondoKillControls := ["MondoLootText", "MondoLootDirection", "MLDLeft", "MLDRight"]
 	, MondoBuffControls := ["MondoSecs", "MondoSecsText"]
 
-	local p, i, c, k, v, arr
+	local t, i, c, k, v
 
-	p := (GuiCtrl.Name = "KillSubTab")
-	MainGui["CollectSubTab"].Enabled := p
-	MainGui["KillSubTab"].Enabled := !p
+	;1 Collect, 2 Kill, 3 Blender
+	t := (GuiCtrl.Name = "KillSubTab") ? 2 : (GuiCtrl.Name = "BlenderSubTab") ? 3 : 1
+	MainGui["CollectSubTab"].Enabled := (t != 1)
+	MainGui["KillSubTab"].Enabled := (t != 2)
+	MainGui["BlenderSubTab"].Enabled := (t != 3)
 
-	for i,c in [0,1] ; hide first, then show
+	for i,c in [0,1] ; hide the other two first, then show this one
 	{
-		if (((i = 1) && (p = 1)) || ((i = 2) && (p = 0))) ; hide/show all collect controls
+		if ((c = 0) ? (t != 1) : (t = 1)) ; collect controls
 		{
 			for k,v in CollectControls
 				MainGui[v].Visible := c
@@ -5458,16 +5510,16 @@ nm_CollectKillButton(GuiCtrl, *){
 				for k,v in Mondo%MondoAction%Controls
 					MainGui[v].Visible := c
 			}
-			arr := (BlenderAdd > 0) ? "BlenderSide" : "BlenderMain"
-			for k,v in %arr%
-				MainGui[v].Visible := c
 		}
 
-		if (((i = 1) && (p = 0)) || ((i = 2) && (p = 1))) ; hide/show all kill controls
+		if ((c = 0) ? (t != 2) : (t = 2)) ; kill controls
 		{
 			for k,v in KillControls
 				MainGui[v].Visible := c
 		}
+
+		if ((c = 0) ? (t != 3) : (t = 3))
+			ba_blenderTabShow(c)
 	}
 }
 nm_MondoAction(GuiCtrl?, *){
@@ -12478,6 +12530,8 @@ nm_Start(){
 		;a guid charged for its star waits at the hive for a seat in the main
 		if ext_fleetGuidWait()
 			continue
+		;the goals' counts, off the hotbar, every five minutes at most
+		ba_goalsRead()
 		;Coconut (Paper) sipping: the planters, the Blender, the errands it is
 		;told to keep, and the paper planter's nectar in between - nothing else
 		;(ba_coconutPaperSip, ba_coconutPaperSipErrands)
@@ -13847,6 +13901,12 @@ nm_Blender(){
 	, BlenderNext1, BlenderNext2, BlenderNext3
 	static busyTries := 0
 
+	;the Blender sub-tab's mode: None leaves the blender alone; Auto decides
+	;slot 1 from the goals (ba_blenderAutoPlan), the visit itself as in Basic
+	if !ba_blenderMode()
+		return
+	if (ba_blenderMode() = 2)
+		ba_goalsRead(60), ba_blenderAutoPlan()
 	nm_BlenderRotation()
 	;a slot is due once its own wait since its last attempt is over
 	live := [], next := [], amount := []
@@ -24098,12 +24158,321 @@ ba_coconutPaperSipBreak(){
 		return "the Blender"
 	return ""
 }
+;--- Goals, and the Blender's modes ---
+;
+;Asked for on 9 December. The goals are a list of items with a target each,
+;read off the hotbar (extensions\hotbar.ahk) and logged to
+;settings\goals_log.csv, so the window and a daily Discord message can say how
+;far along they are and when they will be done. The arithmetic is in
+;extensions\goals.ahk, where ExtensionSelfTest checks it.
+;
+;The Blender sub-tab has a mode, as the Planters tab has: None leaves the
+;blender alone, Basic is Natro's three slots, Auto crafts toward the goals.
+;Auto works through slot 1 in memory only - item, amount, no wait, repeated -
+;so Natro's visit does the rest unchanged, and the Basic slots in the ini are
+;never touched: going back to Basic reads them again.
+
+;The mode, 0 None, 1 Basic, 2 Auto.
+ba_blenderMode(){
+	global BlenderMode
+	return (IsSet(BlenderMode) && IsInteger(BlenderMode)) ? BlenderMode : 1
+}
+ba_blenderModeText(mode){
+	return (mode = 0) ? "The blender is left alone."
+		: (mode = 2) ? "Crafts toward the goals below, 20 at a time."
+		: "Natro's three slots, on the right."
+}
+ba_blenderModeChange(GuiCtrl, *){
+	global BlenderMode, BlenderNext1
+	local was := ba_blenderMode()
+	BlenderMode := GuiCtrl.Value
+	IniWrite BlenderMode, "settings\nm_config.ini", "Blender", "BlenderMode"
+	if ((was = 2) && (BlenderMode != 2))
+		ba_blenderBasicReload()
+	if ((BlenderMode = 2) && (was != 2))
+		BlenderNext1 := 0
+	MainGui["BlenderModeText"].Text := ba_blenderModeText(BlenderMode)
+	ba_blenderTabShow(1)
+	ba_goalsShow()
+}
+;Natro's slots as the ini has them, after Auto has had slot 1 in memory.
+ba_blenderBasicReload(){
+	global
+	local k, i
+	;A_Index inside the for would be the for's own count
+	loop 3 {
+		i := A_Index
+		for k in ["BlenderItem", "BlenderAmount", "BlenderIndex", "BlenderWait", "BlenderNext"]
+			%k i% := IniRead("settings\nm_config.ini", "Blender", k i, (k = "BlenderItem") ? "None" : 0)
+	}
+}
+;Show or hide the Blender sub-tab. Natro's slots only in Basic; in the other
+;modes their frame says what Auto is about to do, or that None does nothing.
+ba_blenderTabShow(show){
+	global BlenderAdd, MainGui
+	static always := ["BlenderGroupBox", "BlenderModeGroupBox", "GoalsGroupBox", "BlenderMode", "BlenderModeNone", "BlenderModeBasic"
+		, "BlenderModeAuto", "BlenderModeText", "GoalPresetText", "GoalPreset", "GoalApply", "GoalHeadItem", "GoalHeadTarget", "GoalHeadNow", "GoalHeadDate"]
+	, main := ["BlenderItem1Picture", "BlenderItem2Picture", "BlenderItem3Picture", "BlenderAdd1", "BlenderAdd2", "BlenderAdd3", "BlenderData1", "BlenderData2", "BlenderData3"]
+	, side := ["BlenderAmount", "BlenderAmountNum", "BlenderAmountText"
+		, "BlenderRepeatText", "BlenderIndex", "BlenderIndexNum"
+		, "BlenderItem", "BlenderLeft", "BlenderRight", "BlenderAddSlot", "BlenderIndexOption"
+		, "blenderline1", "blenderline2", "blenderline3", "blenderline4", "BlenderWaitText", "BlenderWaitNum", "BlenderWait", "BlenderWaitUnit"]
+	local v, n, i, slots := show && (ba_blenderMode() = 1)
+	for v in always
+		MainGui[v].Visible := show
+	loop 4 {
+		i := A_Index
+		for n in ["GoalItem", "GoalTarget", "GoalNow", "GoalDate"]
+			MainGui[n i].Visible := show
+	}
+	for v in main
+		MainGui[v].Visible := slots && !(BlenderAdd > 0)
+	for v in side
+		MainGui[v].Visible := slots && (BlenderAdd > 0)
+	MainGui["BlenderAutoText"].Visible := show && !slots
+}
+ba_blenderTabLock(on){
+	local n
+	for n in ["BlenderMode", "GoalPreset", "GoalApply"]
+		MainGui[n].Enabled := on
+	loop 4
+		MainGui["GoalItem" A_Index].Enabled := on, MainGui["GoalTarget" A_Index].Enabled := on
+}
+ba_goalItemChange(GuiCtrl, *){
+	global
+	local i := SubStr(GuiCtrl.Name, 9)
+	GoalItem%i% := ext_goalsItemOf(GuiCtrl.Text)
+	IniWrite GoalItem%i%, "settings\nm_config.ini", "Goals", "GoalItem" i
+	ba_goalsRead(0)
+}
+ba_goalTargetChange(GuiCtrl, *){
+	nm_saveConfig(GuiCtrl)
+	ba_goalsShow()
+}
+;A preset fills the list from the top, and empties what it does not use.
+ba_goalsApplyPreset(*){
+	global
+	local goals := ext_goalsPreset(MainGui["GoalPreset"].Text), item, target
+	loop 4 {
+		item := (A_Index <= goals.Length) ? goals[A_Index][1] : "None"
+		target := (A_Index <= goals.Length) ? goals[A_Index][2] : 0
+		GoalItem%A_Index% := item, GoalTarget%A_Index% := target
+		MainGui["GoalItem" A_Index].Text := ext_goalsName(item)
+		MainGui["GoalTarget" A_Index].Value := target
+		IniWrite item, "settings\nm_config.ini", "Goals", "GoalItem" A_Index
+		IniWrite target, "settings\nm_config.ini", "Goals", "GoalTarget" A_Index
+	}
+	ba_goalsRead(0)
+}
+;The goals set, as [item, target]; a row with no item or no target is none.
+ba_goalsList(){
+	global GoalItem1, GoalItem2, GoalItem3, GoalItem4, GoalTarget1, GoalTarget2, GoalTarget3, GoalTarget4
+	local goals := [], item, target
+	loop 4 {
+		item := ext_goalsItemOf(GoalItem%A_Index%), target := GoalTarget%A_Index%
+		if ((item != "None") && IsInteger(target) && (target > 0))
+			goals.Push([item, Integer(target)])
+	}
+	return goals
+}
+;The goal Auto crafts toward: the first one with a known recipe whose
+;ingredient the hotbar can read, as [item, target, ingredient, cost], or 0.
+ba_goalsCraft(){
+	local g, r, ing, n, readable := Map()
+	for ing in ext_goalsItems()
+		readable[ing] := 1
+	for g in ba_goalsList()
+		if IsObject(r := ext_goalsRecipe(g[1]))
+			for ing, n in r
+				if readable.Has(ing)
+					return [g[1], g[2], ing, n]
+	return 0
+}
+;The last count read of an item, "" for none yet; set gives a new one.
+ba_goalsCount(item, set := ""){
+	static counts := Map()
+	if (set != "")
+		counts[item] := set
+	return counts.Has(item) ? counts[item] : ""
+}
+;Of item, how many are in the blender, crafted and not claimed yet: they are
+;no longer coconuts and not yet drinks.
+ba_goalsPending(item){
+	global BlenderClaim, LastBlenderRot, BlenderItem1, BlenderItem2, BlenderItem3, BlenderAmount1, BlenderAmount2, BlenderAmount3
+	if (!BlenderClaim || !LastBlenderRot)
+		return 0
+	return (BlenderItem%LastBlenderRot% = item) ? BlenderAmount%LastBlenderRot% : 0
+}
+;Read the goals' counts off the hotbar, unless the last read is under maxAge
+;seconds old; log them, show them, and send the day's summary when it is due.
+;The ingredient Auto crafts from is read too, a goal or not.
+ba_goalsRead(maxAge := 300){
+	static last := 0, logged := Map()
+	local goals := ba_goalsList(), craft := ba_goalsCraft(), items := Map(), g, item, n, v, now := nowUnix()
+	for g in goals
+		items[g[1]] := 1
+	if craft
+		items[craft[3]] := 1
+	if (!items.Count || (now - last < maxAge))
+		return
+	last := now
+	for item in items {
+		if ((n := ext_hotbarItemCount(item)) = "")
+			continue
+		ba_goalsCount(item, n)
+		v := n + ba_goalsPending(item)
+		;a row when the count moves, and once an hour anyway, so the log stays
+		;small and the rate still has points to go by
+		if (!logged.Has(item) || (logged[item][1] != v) || (now - logged[item][2] >= 3600)) {
+			logged[item] := [v, now]
+			try FileAppend now "," FormatTime(A_NowUTC, "yyyy-MM-dd HH:mm:ss") "," item "," n "," (v - n) "`n", A_WorkingDir "\settings\goals_log.csv"
+		}
+	}
+	ba_goalsReport(ba_goalsShow())
+}
+;The log's rows of the last 30 days, [unix, item, count with what is pending].
+ba_goalsLogRows(){
+	local rows := [], f, cols, keep := "", since := nowUnix() - 30*86400
+	try f := FileRead(A_WorkingDir "\settings\goals_log.csv")
+	catch
+		return rows
+	loop parse f, "`n", "`r" {
+		cols := StrSplit(A_LoopField, ",")
+		if ((cols.Length >= 5) && IsInteger(cols[1]) && (cols[1] >= since) && IsInteger(cols[4]) && IsInteger(cols[5]))
+			rows.Push([Integer(cols[1]), cols[3], cols[4] + cols[5]]), keep .= A_LoopField "`n"
+	}
+	;about a hundred rows a day: past 256 KB the file keeps its last 30 days only
+	if (StrLen(f) > 262144)
+		try FileDelete(A_WorkingDir "\settings\goals_log.csv"), FileAppend(keep, A_WorkingDir "\settings\goals_log.csv")
+	return rows
+}
+;Fill the goals' rows of the window and Auto's line, and return the summary
+;the daily message sends, "" with no goals.
+ba_goalsShow(){
+	global
+	local goals := ba_goalsList(), tracked := Map(), worth := Map(), groups := Map(), g, i, item, w, raw, have, need, perDay, at, now := nowUnix()
+	local series, text := "", parts := "", c, row, done
+	for g in goals
+		tracked[g[1]] := 1
+	for g in goals
+		worth[g[1]] := ext_goalsWorth(g[1], tracked)
+	series := ext_goalsSeries(ba_goalsLogRows(), worth)
+	;each group of goals counted in one item: how much it has, how much it needs,
+	;and when it will have it
+	for g in goals {
+		w := worth[g[1]], raw := w[1]
+		if !groups.Has(raw)
+			groups[raw] := {have: 0, need: 0, known: 1}
+		c := ba_goalsCount(g[1])
+		if (c = "")
+			groups[raw].known := 0
+		else
+			groups[raw].have += (c + ba_goalsPending(g[1])) * w[2]
+		groups[raw].need += g[2] * w[2]
+	}
+	for raw, g in groups {
+		g.perDay := ext_goalsPerDay(series.Has(raw) ? series[raw] : [], now)
+		g.at := g.known ? ext_goalsDoneAt(g.need - g.have, g.perDay, now) : ""
+	}
+	loop 4 {
+		item := ext_goalsItemOf(GoalItem%A_Index%), row := A_Index
+		MainGui["GoalNow" row].Text := "", MainGui["GoalDate" row].Text := ""
+		for g in goals
+			if (g[1] = item) {
+				c := ba_goalsCount(item), at := groups[worth[item][1]].at
+				MainGui["GoalNow" row].Text := (c = "") ? "?" : c
+				MainGui["GoalDate" row].Text := (at = 0) ? "done" : (at = "") ? "-" : FormatTime(DateAdd(A_Now, at - now, "Seconds"), "d MMM")
+				parts .= ", " ext_goalsName(item) " " ((c = "") ? "?" : c) "/" g[2]
+				break
+			}
+	}
+	for raw, g in groups
+		text .= " - " raw ": " ((g.perDay = "") ? "no rate yet" : ((g.perDay >= 0) ? "+" : "") Round(g.perDay) " a day")
+			. ((g.at = 0) ? ", done" : (g.at = "") ? "" : ", done by " FormatTime(DateAdd(A_Now, g.at - now, "Seconds"), "d MMM"))
+	ba_blenderAutoText()
+	return goals.Length ? SubStr(parts, 3) text : ""
+}
+;Once a day, the summary on Discord.
+ba_goalsReport(summary){
+	global LastGoalsReport
+	if ((summary = "") || (nowUnix() - LastGoalsReport < 86400))
+		return
+	LastGoalsReport := nowUnix()
+	IniWrite LastGoalsReport, "settings\nm_config.ini", "Goals", "LastGoalsReport"
+	nm_setStatus("Goals", summary)
+}
+;What Auto will do, in the frame where Basic shows its slots.
+ba_blenderAutoText(){
+	global BlenderClaim, BlenderAmount1, BlenderItem1
+	local craft, made, have, n
+	if (ba_blenderMode() = 0) {
+		MainGui["BlenderAutoText"].Text := "None: the macro does not go to the blender."
+		return
+	}
+	if (ba_blenderMode() != 2)
+		return
+	if !(craft := ba_goalsCraft()) {
+		MainGui["BlenderAutoText"].Text := "Auto: no goal it can craft. Set one below, e.g. the Coconut Belt preset."
+		return
+	}
+	made := ba_goalsCount(craft[1]), have := ba_goalsCount(craft[3])
+	if ((made = "") || (have = "")) {
+		MainGui["BlenderAutoText"].Text := "Auto: waiting to read " ext_goalsName(craft[1]) " and " craft[3] " on the hotbar."
+		return
+	}
+	made += ba_goalsPending(craft[1])
+	n := Min(20, craft[2] - made)
+	MainGui["BlenderAutoText"].Text := (n <= 0) ? "Auto: " ext_goalsName(craft[1]) " goal reached, nothing to craft."
+		: "Auto: " n " " ext_goalsName(craft[1]) " once there are " n * craft[4] " " craft[3] " (" have " now)."
+		. (BlenderClaim ? "`nIn the blender: " BlenderAmount1 ", to claim." : "")
+}
+;Auto: slot 1 in memory, from the goals. n to craft, or held while there is
+;not enough (BlenderNext1 at the far future, which also marks it as held by
+;Auto, so that a wait Natro set for want of ingredients is kept).
+ba_blenderAutoPlan(){
+	global BlenderItem1, BlenderItem2, BlenderItem3, BlenderAmount1, BlenderIndex1, BlenderWait1, BlenderNext1
+	global BlenderAutoAmount, BlenderClaim
+	static restored := 0
+	local craft := ba_goalsCraft(), made, have, n := 0
+	;after a restart, a batch still in the blender is the one Auto last set
+	if !restored {
+		restored := 1
+		if (BlenderClaim && BlenderAutoAmount)
+			BlenderAmount1 := BlenderAutoAmount
+	}
+	BlenderItem2 := "None", BlenderItem3 := "None", BlenderWait1 := 0, BlenderIndex1 := "Infinite"
+	if !craft {
+		BlenderItem1 := "None"
+		ba_blenderAutoText()
+		return 0
+	}
+	made := ba_goalsCount(craft[1]), have := ba_goalsCount(craft[3])
+	if ((made != "") && (have != ""))
+		n := ext_blenderAutoAmount(made + ba_goalsPending(craft[1]), craft[2], have, craft[4])
+	BlenderItem1 := craft[1]
+	if n {
+		BlenderAmount1 := n
+		if (BlenderAutoAmount != n)
+			IniWrite (BlenderAutoAmount := n), "settings\nm_config.ini", "Blender", "BlenderAutoAmount"
+		if (BlenderNext1 = 2147483647)
+			BlenderNext1 := 0
+	} else
+		BlenderNext1 := 2147483647
+	ba_blenderAutoText()
+	return n
+}
 ;Would nm_Blender go now? Its own test, without the trip.
 ba_blenderDue(){
 	global BlenderRot, LastBlenderRot, BlenderEnd, BlenderClaim
 	global BlenderItem1, BlenderItem2, BlenderItem3, BlenderIndex1, BlenderIndex2, BlenderIndex3
 	global BlenderNext1, BlenderNext2, BlenderNext3, BlenderTime1, BlenderTime2, BlenderTime3
 	local live := [], next := []
+	if !ba_blenderMode()
+		return 0
+	;from the counts read last, not a new read every second; a batch still to
+	;claim makes the trip due on its own, and its amount is left as it is
+	if ((ba_blenderMode() = 2) && !BlenderClaim)
+		ba_blenderAutoPlan()
 	loop 3
 		live.Push(ext_blenderSlotLive(BlenderItem%A_Index%, BlenderIndex%A_Index%)), next.Push(BlenderNext%A_Index%)
 	return ext_blenderVisitAt(nowUnix(), BlenderTime%LastBlenderRot%, ext_blenderPickAt(BlenderRot, live, next, nowUnix())
@@ -24196,6 +24565,7 @@ ba_coconutPaperSipOnce(&lostFocus := 0, &sipTo := 0){
 			Send "{" SC_Space " up}"
 			Sleep 1200
 			lastRead := nowUnix()
+			ba_goalsRead()
 			if ba_coconutPaperTimeUpdate("sipping")
 				misses := 0
 			else if (++misses >= 2) {
