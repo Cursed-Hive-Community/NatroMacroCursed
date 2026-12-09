@@ -537,6 +537,12 @@ December (1920x1080).
 - [ ] the reserved slot's own Paper planter is never harvested early, even
       with PlanterHarvestNow set, and ticking Coconut (Paper) again no longer
       hands it over; another planter found in the slot still is `loads`
+- [ ] after the press, with no dialog, a finished label read at 100% counts
+      as the harvest it is, not as a planter still growing; any bar read
+      then leaves `proshop_debug_planterbar_after.png` `loads`. Before:
+      Red, 9 December 21:01, the pollen of the harvest on screen and the
+      bar read at 100% in the same second; no harvest row, no token link
+      trip, and the slot cleared by the phantom check three minutes later
 
 ### Harvesting a planter that is not full
 

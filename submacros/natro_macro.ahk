@@ -23964,7 +23964,9 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 	;Photograph the planter here, with the view still up on it. This is the frame
 	;the reading was taken from; once the camera swings back there is nothing to
 	;see but the ground.
-	shot := ba_dumpProShopScreen("planterbar", !afterHarvest)
+	;after the press, any bar is worth a picture: it is either a dialog missed or
+	;something else taken for the label
+	shot := afterHarvest ? ba_dumpProShopScreen("planterbar_after", p > 0) : ba_dumpProShopScreen("planterbar", 1)
 	sendinput "{" RotUp " 4}"
 	Sleep 300
 	if CoconutPaperPlantedAt
@@ -23977,6 +23979,9 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 		nm_setStatus("Collected", "Paper Planter (Coconut)")
 	else
 		nm_setStatus("Warning", "Paper Planter growth bar not read" shot)
+	;a finished label after the press is that same harvest, and the caller goes on
+	if (afterHarvest && (p >= 1))
+		nm_setStatus("Collected", "Paper Planter (Coconut)")
 	ba_coconutPaperLog((p > 0) ? "read" : (afterHarvest ? "gone" : "read_failed"), (p > 0) ? Round(p, 4) : ""
 		, ((p > 0) && (p < 1)) ? Round(ba_effectiveGrowTime(CoconutPaperSlot, 1, p), 3) : "")
 	return p
@@ -24870,9 +24875,13 @@ ba_harvestPlanter(planterNum){
 			;mean the dialog was missed, and falling through from here clears the slot
 			;and records a harvest for a planter still standing in the field. The bar
 			;settles it: still there means still growing, so come back when it says.
+			;Only a bar part filled says so. A finished label is the planter the press
+			;has just collected, which gives no dialog: on 9 December at 21:01 one was
+			;read at 100% with the pollen from that harvest already on screen, the
+			;harvest went unrecorded and the token link trip never left.
 			if (ba_isReservedSlot(planterNum)) {
 				paperGrown := ba_coconutPaperMeasure(1)
-				if (paperGrown > 0) {
+				if ((paperGrown > 0) && (paperGrown < 1)) {
 					paperGrow := ba_effectiveGrowTime(planterNum, 1, paperGrown)
 					ba_coconutPaperPredict(paperGrow)
 					PlanterHarvestTime%planterNum% := nowUnix() + Round(Max(60, (1 - paperGrown) * paperGrow * 3600))
