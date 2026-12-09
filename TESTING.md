@@ -493,6 +493,20 @@ Coconut (Paper) window.
       cycles above it brings each harvest 0.4 minutes earlier on average;
       what it is for is a log that shows the real grow time
 
+### The paper planter's growth bar
+
+- [x] a two tone bar in sight wins over the finished green: the frame that
+      read 100% at 12:31 on 9 December (a Bloom's level bar) reads 0.82,
+      another Bloom 0.375, a Windy Bee's health bar 0.42; both finished
+      labels still 1 and a harvested frame 0 `test`: NoticeSelfTest on the
+      test PC. Before: 13 reads of 8 and 9 December called a planter 39 to
+      93% grown finished, and one of them cost the token link of 21:01
+- [ ] a finished read a quarter of an hour or more before the last reading
+      said is not believed while sipping, logged `read_doubtful` with
+      `proshop_debug_planterbar_doubtful.png`, and counts as a read missed
+      `loads`
+- [ ] no false finished read left in a day of sipping `loads`
+
 ### Coconuts on the hotbar, and the token link trip
 
 Asked for on 9 December. The reader is `submacros/extensions/hotbar.ahk`, the

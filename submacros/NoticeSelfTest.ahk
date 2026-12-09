@@ -33,6 +33,7 @@ OnError(SelfTestError)
 #Include "Roblox.ahk"
 #Include "%A_ScriptDir%\extensions\notices.ahk"
 #Include "%A_ScriptDir%\extensions\hotbar.ahk"
+#Include "%A_ScriptDir%\extensions\paperbar.ahk"
 
 ;ext_planterNotice tries Natro's pictures first; not reached here
 nm_imgSearch(*) {
@@ -168,6 +169,21 @@ for name, want in Map("coconut_30", "6 30 23 1855 887", "coconut_0_grey", "6 0 2
 		, name ".png: coconut slot, count, planters, slots 2 and 5 '" got "', wanted '" want "' (match " Round(score, 3) ")")
 }
 Check(!IsObject(ext_hotbarIcon("no such item")), "an item with no picture is never found")
+
+;The paper planter's label (extensions\paperbar.ahk), on the top half of the
+;user's Discord captures of 8 and 9 December - the half that is searched. The
+;finished ones were harvested the moment after. grown_82_bloom is the frame
+;that read 100% at 12:31 on 9 December, a Bloom's level bar taken for a
+;finished label: the planter was 83% grown. grown_42_windy_bee has a Windy
+;Bee's health bar in the corner, grown_38_bloom another Bloom. harvested is the
+;frame after a harvest, with nothing to read.
+for name, want in Map("finished_near", "1", "finished_far", "1", "grown_82_bloom", "0.82"
+	, "grown_42_windy_bee", "0.42", "grown_38_bloom", "0.37", "harvested", "0") {
+	pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\paperbar-shots\" name ".png")
+	got := ext_paperBarRead(pBM, 1920, 1080)
+	Gdip_DisposeImage(pBM)
+	Check(Abs(got - want) <= 0.02, name ".png: label read as " Round(got, 3) ", wanted " want)
+}
 
 Report()
 return

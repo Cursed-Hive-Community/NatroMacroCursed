@@ -46,6 +46,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\extensions\amulet.ahk"
 #Include "%A_ScriptDir%\extensions\update.ahk"
 #Include "%A_ScriptDir%\extensions\hotbar.ahk"
+#Include "%A_ScriptDir%\extensions\paperbar.ahk"
 #Include "%A_ScriptDir%\extensions\fleet.ahk"
 
 #Warn VarUnset, Off
@@ -23873,63 +23874,18 @@ ba_coconutPaperLog(event, progress := "", growHours := "", note := ""){
 	try FileAppend row, path
 }
 ;;; Coconut (Paper) growth reading ;;;
-;The shared nm_PlanterDetection is left exactly as it was, because it works for
-;every planter sitting on the ground. This one hangs overhead in shade, so it
-;gets its own reading: the same idea - measure the light part of the bar
-;against the whole - with its own swatches, its own tolerance for the shading,
-;and a four pixel needle rather than eight, since the planter's own label cuts
-;across the middle of the bar. Returns a fraction, or 0 if the bar is not seen.
+;The bar is read off one capture of the window by ext_paperBarRead
+;(extensions\paperbar.ahk), where it can be checked against real captures.
+;Returns a fraction, or 0 if the bar is not seen.
 ba_coconutPaperDetection(){
-	static pBMLight, pBMDark, pBMFull
 	global windowX, windowY, windowWidth, windowHeight
-	local pBMScreen, pG, PStart, PLightEnd, PDarkEnd, x, y, cx2, dx2
-	if !(IsSet(pBMLight) && IsSet(pBMDark))
-	{
-		pBMLight := Gdip_CreateBitmap(1,4)
-		pG := Gdip_GraphicsFromImage(pBMLight), Gdip_GraphicsClear(pG, 0xff86d570), Gdip_DeleteGraphics(pG)
-		pBMDark := Gdip_CreateBitmap(1,4)
-		pG := Gdip_GraphicsFromImage(pBMDark), Gdip_GraphicsClear(pG, 0xff567848), Gdip_DeleteGraphics(pG)
-		pBMFull := Gdip_CreateBitmap(1,4)
-		pG := Gdip_GraphicsFromImage(pBMFull), Gdip_GraphicsClear(pG, 0xff1fe744), Gdip_DeleteGraphics(pG)
-	}
+	local pBMScreen, p
 	ActivateRoblox()
 	GetRobloxClientPos()
 	pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
-	;A finished planter is not a two tone bar at all: the whole label turns a
-	;vivid green, 1fe744, which is a hundred away from the growing colours in
-	;red alone. There is no remainder left to measure against, so it is
-	;recognised for what it is rather than divided.
-	;Only the top half is searched. The label hangs above the planter, while the
-	;hotbar and its icons sit along the bottom - and one of those icons is close
-	;enough to the finished green to be mistaken for it. Restricted this way, the
-	;only run of the growing green anywhere on screen is the label itself.
-	if (Gdip_ImageSearch(pBMScreen, pBMFull, &PStart, 0, 0, windowWidth, windowHeight//2, 20, , 5) = 1)
-	{
-		Gdip_DisposeImage(pBMScreen)
-		return 1
-	}
-	;20 covers the shading measured on this planter, and is nowhere near the 86
-	;that separates the filled part of the bar from the empty one
-	if (Gdip_ImageSearch(pBMScreen, pBMLight, &PStart, 0, 0, windowWidth, windowHeight//2, 20, , 5) != 1)
-	{
-		Gdip_DisposeImage(pBMScreen)
-		return 0
-	}
-	x := SubStr(PStart, 1, InStr(PStart, ",")-1), y := SubStr(PStart, InStr(PStart, ",")+1)
-	;and the ends are looked for within the label's own width of the start, so
-	;scenery further along the same rows cannot stretch the bar
-	if ((Gdip_ImageSearch(pBMScreen, pBMLight, &PLightEnd, x, y, x+400, y+4, 20, , 8) != 1)
-		|| (Gdip_ImageSearch(pBMScreen, pBMDark, &PDarkEnd, x, y, x+400, y+4, 20, , 8) != 1))
-	{
-		Gdip_DisposeImage(pBMScreen)
-		return 0
-	}
+	p := ext_paperBarRead(pBMScreen, windowWidth, windowHeight)
 	Gdip_DisposeImage(pBMScreen)
-	cx2 := SubStr(PLightEnd, 1, InStr(PLightEnd, ",")-1)+1
-	dx2 := SubStr(PDarkEnd, 1, InStr(PDarkEnd, ",")-1)+1
-	if (dx2 <= x)
-		return 0
-	return (cx2-x)/(dx2-x)
+	return p
 }
 ;Keep the full grow time the bar last predicted, so the harvest row can confirm
 ;it instead of offering an arrival time in its place.
@@ -24025,6 +23981,17 @@ ba_coconutPaperTimeUpdate(note := ""){
 			break
 		Sleep 200
 		sendinput "{" ZoomOut "}"
+	}
+	;Finished a quarter of an hour or more before the last reading said is not
+	;believed: with the planter's own bar out of sight, the finished green can
+	;still be a Bloom's or a Windy Bee's (see ba_coconutPaperDetection). It
+	;counts as a read missed, so two in a row still send the macro back to the
+	;planter, and the harvest itself presses E whatever the bar says.
+	if ((p >= 1) && (PlanterHarvestTime3 < 2147483647) && (PlanterHarvestTime3 - nowUnix() > 900)) {
+		ba_coconutPaperLog("read_doubtful", 1, , "finished " Round((PlanterHarvestTime3 - nowUnix())/60) " min early" ((note != "") ? " - " note : ""))
+		nm_setStatus("Warning", "Paper Planter read as grown " Round((PlanterHarvestTime3 - nowUnix())/60) " min early, not believed" ba_dumpProShopScreen("planterbar_doubtful", 1))
+		sendinput "{" RotUp " 4}"
+		return 0
 	}
 	if (p > 0) {
 		grow := ba_effectiveGrowTime(CoconutPaperSlot, 1, p)
