@@ -434,8 +434,22 @@ one `AutoHotkey64.exe` more than you started, close the macro, and look again.
 Asked for on 8 December, for a 17-day challenge. Off by default, in the
 Coconut (Paper) window.
 
-- [ ] with it on, the macro does nothing but the planters, the Blender and
-      sipping: no gathering, quests, bugs, bosses, Mondo or boosts `loads`
+- [ ] with it on, the macro does nothing but the planters, the Blender,
+      sipping and the errands ticked under it: no gathering, quests or
+      boosts `loads`
+- [ ] each errand ticked (Mondo and its loot, the Wealth Clock, the bug
+      run, the rest of Collect) is asked every 30 s while sipping, goes
+      only when on in its own tab and due, and ends the sipping when it
+      goes; the sipping comes back after it, and a planter that came due
+      meanwhile is harvested then `loads`
+- [ ] none ticked, the sipping is as before: Natro's Mondo, Wealth Clock,
+      bug run and collect round never go, the bug run called for its
+      Mondo included `loads`
+- [ ] Mondo left out of the sipping no longer holds the collect round and
+      the bug run from :55 to :14; the collect round left out no longer
+      holds the bug run for a memory match or Beesmas `loads`
+- [ ] the sip_end row counts the sipping only, not the errand after it
+      `loads`
 - [x] it stands at the paper planter jumping, and stops for a planter that
       is due - the paper one included - and for the Blender `real`: the
       user's Red install, 7 December 23:16 to 8 December 08:29 UTC, nine

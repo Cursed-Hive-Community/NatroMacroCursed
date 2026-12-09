@@ -931,6 +931,10 @@ nm_importConfig()
 		, "CoconutPaperDebugShots", 0
 		, "CoconutPaperCheckInterrupt", 1
 		, "CoconutPaperSip", 0
+		, "CoconutPaperSipMondo", 0
+		, "CoconutPaperSipClock", 0
+		, "CoconutPaperSipBugrun", 0
+		, "CoconutPaperSipCollect", 0
 		, "CoconutPaperFirstCheck", 40
 		, "CoconutPaperPredicted", ""
 		, "DandelionFieldCheck", 1
@@ -7375,6 +7379,7 @@ nm_CoconutPaperSettingsGui(*){
 	global CoconutPaperGui, CoconutPaperHotbar, CoconutPaperTokenLink, CoconutPaperTokenField
 	global CoconutPaperRestock, CoconutPaperRestockEvery, CoconutPaperRestockOnly, CoconutPaperReadOnly
 	global CoconutPaperDebugShots, CoconutPaperCheckInterrupt, CoconutPaperFirstCheck, CoconutPaperSip
+	global CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect
 	global fieldnamelist, MainGui
 	local GuiCtrl
 	if (IsSet(CoconutPaperGui) && IsObject(CoconutPaperGui))
@@ -7414,8 +7419,18 @@ nm_CoconutPaperSettingsGui(*){
 	CoconutPaperGui.Add("Text", "x10 y362 w300 h1 0x7")
 	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x10 y372 w300 vCoconutPaperSip Checked" CoconutPaperSip, "Sip the planter's nectar: stay at it, jumping"))
 	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
-	CoconutPaperGui.Add("Text", "x28 y392 w282 h28 c808080", "Nothing else is done but the planters and the Blender: no gathering, quests, bosses or Mondo.")
-	CoconutPaperGui.Show("w320 h430")
+	CoconutPaperGui.Add("Text", "x28 y392 w282 h28 c808080", "Nothing else is done but the planters, the Blender and what is ticked below: no gathering, quests or boosts.")
+	CoconutPaperGui.Add("Text", "x28 y424 +BackgroundTrans", "While sipping, still do:")
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y442 w282 vCoconutPaperSipMondo Checked" CoconutPaperSipMondo, "Mondo, and its loot"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y460 w282 vCoconutPaperSipClock Checked" CoconutPaperSipClock, "Wealth Clock"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y478 w282 vCoconutPaperSipBugrun Checked" CoconutPaperSipBugrun, "Bug run: the mobs and bosses ticked in Natro"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y496 w282 vCoconutPaperSipCollect Checked" CoconutPaperSipCollect, "The rest of Collect: passes, dispensers, Beesmas..."))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	CoconutPaperGui.Add("Text", "x28 y516 w282 h28 c808080", "Each only as it is set in its own tab, and finished before the planter is harvested.")
+	CoconutPaperGui.Show("w320 h552")
 }
 ;Toggling the reserved slot hands it over: whatever is growing there now is
 ;flagged for immediate harvest, rather than being abandoned in the field.
@@ -12462,10 +12477,12 @@ nm_Start(){
 		;a guid charged for its star waits at the hive for a seat in the main
 		if ext_fleetGuidWait()
 			continue
-		;Coconut (Paper) sipping: the planters, the Blender, and the paper
-		;planter's nectar in between - nothing else (ba_coconutPaperSip)
+		;Coconut (Paper) sipping: the planters, the Blender, the errands it is
+		;told to keep, and the paper planter's nectar in between - nothing else
+		;(ba_coconutPaperSip, ba_coconutPaperSipErrands)
 		if ba_coconutPaperSipping() {
 			ext_amuletBetweenTasks()
+			ba_coconutPaperSipErrands()
 			nm_planter()
 			nm_Blender()
 			if !ba_coconutPaperSip()
@@ -12491,7 +12508,7 @@ nm_Start(){
 #Include "nm_InventorySearch.ahk"
 ;interrupts
 nm_MondoInterrupt() => (utc_min := FormatTime(A_NowUTC, "m"), now := nowUnix(),
-	((MondoBuffCheck = 1) && ((utc_min<14 && (now-LastMondoBuff)>960 && MondoAction="Kill")
+	(!ba_sipSkips("Mondo") && (MondoBuffCheck = 1) && ((utc_min<14 && (now-LastMondoBuff)>960 && MondoAction="Kill")
 		|| (!nm_GatherBoostInterrupt()
 			&& ((utc_min<14 && (now-LastMondoBuff)>960 && MondoAction="Buff")
 			|| (utc_min<12 && (now-LastGuid)<60 && PMondoGuid && MondoAction="Guid")
@@ -13745,7 +13762,7 @@ nm_findHiveSlot(convertAfter := 1, forceBalloonConvert := 0){
 nm_Collect(){
 	global GatherFieldBoostedStart, LastGlitter, resetTime
 
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || ext_mondoErrandsPaused())
+	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || (ext_mondoErrandsPaused() && !ba_sipSkips("Mondo")))
 		return
 
 	;MACHINES
@@ -13789,7 +13806,7 @@ nm_Collect(){
 }
 nm_Clock(){
 	global ClockCheck, LastClock
-	if (ClockCheck && (nowUnix()-LastClock)>3600) { ;1 hour
+	if (ClockCheck && (nowUnix()-LastClock)>3600 && !ba_sipSkips("Clock")) { ;1 hour
 		hwnd := GetRobloxHWND()
 		offsetY := GetYOffset(hwnd)
 		GetRobloxClientPos(hwnd)
@@ -16045,8 +16062,10 @@ nm_Bugrun(){
 		, TotalBossKills, SessionBossKills, TotalBugKills, SessionBugKills
 		, KingBeetleAmuletMode, ShellAmuletMode
 
-	;interrupts
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || nm_BeesmasInterrupt() || nm_MemoryMatchInterrupt())
+	;interrupts - the collect round's two only while it can still come, or a
+	;sipping that leaves it out would hold the bug run for as long as it lasts
+	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt()
+		|| ((nm_BeesmasInterrupt() || nm_MemoryMatchInterrupt()) && !ba_sipSkips("Collect")))
 		return
 
 	nm_setShiftLock(0)
@@ -18217,6 +18236,9 @@ nm_Mondo(){
 	;mondo buff
 	global MondoBuffCheck, PMondoGuid, LastGuid, MondoAction, LastMondoBuff, PMondoGuidComplete, GatherFieldBoostedStart, LastGlitter
 	if nm_NightInterrupt()
+		return
+	;the bug run calls this too, so the sipping's own choice is kept here
+	if ba_sipSkips("Mondo")
 		return
 	if ext_mondoInterrupt()
 		return
@@ -24040,6 +24062,54 @@ ba_coconutPaperSipping(){
 	global CoconutPaperSip, CoconutPaperCheck, PlanterMode
 	return (CoconutPaperSip && CoconutPaperCheck && (PlanterMode = 2))
 }
+;Does the sipping leave this errand out? Only while sipping, and only when its
+;box is not ticked: anywhere else, Natro's own settings are the whole answer.
+ba_sipSkips(task){
+	global CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipCollect
+	if !ba_coconutPaperSipping()
+		return 0
+	switch task {
+		case "Mondo": return !CoconutPaperSipMondo
+		case "Clock": return !CoconutPaperSipClock
+		case "Collect": return !CoconutPaperSipCollect
+	}
+	return 1
+}
+;The errands the user lets through while sipping (9 December): Mondo and its
+;loot, the Wealth Clock, the bug run and the rest of the collect round. Each
+;is Natro's own routine, which goes only when its own tab has it on and its
+;timer is up, so asking costs nothing when none is due - and no timer is
+;copied here to drift from Natro's. Every trip starts with a reset, so a new
+;reset time says one went. Returns what went, or "". Whatever went is
+;finished: the planter waits for it (the user's rule, 9 December), unless one
+;of the interrupts breaks it off, as anywhere else.
+ba_coconutPaperSipErrands(){
+	global CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect, resetTime
+	local went := "", since
+	if CoconutPaperSipMondo {
+		since := resetTime
+		nm_Mondo()
+		if (resetTime != since)
+			went .= ", Mondo"
+	}
+	if CoconutPaperSipBugrun {
+		since := resetTime
+		nm_Bugrun()
+		if (resetTime != since)
+			went .= ", the bug run"
+	}
+	;the collect round holds the Wealth Clock, and leaves it out when its box is not ticked
+	if (CoconutPaperSipCollect || CoconutPaperSipClock) {
+		since := resetTime
+		if CoconutPaperSipCollect
+			nm_Collect()
+		else
+			nm_Clock()
+		if (resetTime != since)
+			went .= CoconutPaperSipCollect ? ", the collect round" : ", the Wealth Clock"
+	}
+	return SubStr(went, 3)
+}
 ;What the sipping stops for, or "" for nothing: a planter whose time has come,
 ;the paper one included, or a Blender trip.
 ba_coconutPaperSipBreak(){
@@ -24078,7 +24148,7 @@ ba_blenderDue(){
 ;is harvested from the sipping spot, below, unless that failed last time.
 ba_coconutPaperSip(){
 	global CoconutPaperSlot, PlanterName3, SC_Space
-	local sipFrom, lostFocus, focusNote, why := ba_coconutPaperSipBreak()
+	local sipFrom, sipTo, lostFocus, focusNote, why := ba_coconutPaperSipBreak()
 	if (!ba_coconutPaperSipping() || (PlanterName%CoconutPaperSlot% = "None")
 		|| ((why != "") && ((why != "the paper planter") || ba_coconutPaperSipMissed())))
 		return 0
@@ -24092,11 +24162,11 @@ ba_coconutPaperSip(){
 		ba_coconutPaperLog("sip_start", , , "sipping")
 		nm_setStatus("Sipping", "Paper Planter (Coconut)")
 		Send "{" SC_Space " down}"
-		why := ba_coconutPaperSipOnce(&lostFocus)
+		why := ba_coconutPaperSipOnce(&lostFocus, &sipTo)
 		Send "{" SC_Space " up}"
 		focusNote := lostFocus ? " - Roblox lost focus " lostFocus " times" : ""
-		ba_coconutPaperLog("sip_end", , , "sipped " (nowUnix() - sipFrom) " s until " why focusNote)
-		nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((nowUnix() - sipFrom) / 60) " min - stopped for " why focusNote)
+		ba_coconutPaperLog("sip_end", , , "sipped " (sipTo - sipFrom) " s until " why focusNote)
+		nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((sipTo - sipFrom) / 60) " min - stopped for " why focusNote)
 		;The user's rule: the character only leaves when it no longer sees the
 		;planter or something else is due. Its own planter is right above it,
 		;so it is harvested and replanted from here rather than after a reset
@@ -24120,15 +24190,28 @@ ba_coconutPaperSip(){
 }
 ;One stretch of sipping, until something it gives way to: the reason, as the
 ;log and the status put it. lostFocus counts the checks, a second apart, that
-;found Roblox not in front.
-ba_coconutPaperSipOnce(&lostFocus := 0){
-	global SC_Space, youDied
-	local why := "", lastRead := 0, misses := 0
+;found Roblox not in front. sipTo is when the sipping itself ended: an errand
+;is run from in here and returns long after.
+ba_coconutPaperSipOnce(&lostFocus := 0, &sipTo := 0){
+	global SC_Space, youDied, CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect
+	local why := "", lastRead := 0, misses := 0, lastAsk := 0
 	lostFocus := 0
 	loop {
 		Sleep 1000
+		sipTo := nowUnix()
 		if ((why := ba_coconutPaperSipBreak()) != "")
 			break
+		;the errands let through, asked every half minute rather than timed here:
+		;one that went has taken the character away, which ends the sipping
+		if ((CoconutPaperSipMondo || CoconutPaperSipClock || CoconutPaperSipBugrun || CoconutPaperSipCollect)
+			&& (nowUnix() - lastAsk >= 30)) {
+			lastAsk := nowUnix()
+			Send "{" SC_Space " up}"
+			if ((why := ba_coconutPaperSipErrands()) != "") {
+				ba_coconutPaperAtSpot(0)
+				break
+			}
+		}
 		;looked at before DisconnectCheck, which brings Roblox back to the front
 		if !WinActive("Roblox")
 			lostFocus++
