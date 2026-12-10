@@ -562,8 +562,11 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
       x1092 off view 3 and places it 20th `test`: NoticeSelfTest
 - [ ] captured first and read after, 300 ms a step: the menu open for
       seconds rather than minutes `untested`
-- [ ] a look for one item opened where it was last seen, read from the top
-      when it is not there `untested`
+- [ ] a look for some items, one opening of the menu, from where the first
+      was last seen and then from the top for what is left `untested`
+- [x] the cards of a view that are wanted are found and counted, the others
+      left wanted (Tropical Drink and Oil in view 3, not Coconut) `test`:
+      NoticeSelfTest
 - [ ] `tools\InventoryRead.ahk` writes `settings\inventory.tsv` `loads`
 - [ ] any window size but 1920x1080, any other account's inventory
       `untested`

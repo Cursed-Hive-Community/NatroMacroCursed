@@ -277,9 +277,12 @@ for pX in [pA, pB, pC]
 ext_invIndex(["cog", "ticket", "sprinklerbuilder", "gumdrops", "coconut"])
 Check((ext_invIndex(, "Coconut") = 5) && (ext_invIndex(, "TropicalDrink") = 0), "inventory places: from a whole read")
 pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\inventory-shots\view_03.png")
-card := ext_invFindIn(pBM, "TropicalDrink", 1200)
+want := Map("tropicaldrink", "TropicalDrink", "oil", "Oil", "coconut", "Coconut"), found := Map()
+ext_invFindIn(pBM, want, found, 1200)
 Gdip_DisposeImage(pBM)
-Check(IsObject(card) && (card.text = "x1092") && (ext_invIndex(, "TropicalDrink") = 20), "inventory look: Tropical Drink x1092, 20th in the list")
+Check(found.Has("tropicaldrink") && (found["tropicaldrink"].text = "x1092") && (ext_invIndex(, "TropicalDrink") = 20)
+	&& found.Has("oil") && (found["oil"].text = "x870") && !found.Has("coconut") && want.Has("coconut") && (want.Count = 1)
+	, "inventory look: Tropical Drink x1092 placed 20th and Oil x870 in view 3, Coconut still wanted")
 
 ;A search that finds nothing says what it read, and how near it came
 missLog := A_ScriptDir "\..\settings\inventory_miss.txt"

@@ -1,7 +1,7 @@
 ﻿;InventoryRead.ahk - reads the whole item menu and writes it to
 ;settings\inventory.tsv: name, count as drawn, amount, cap. Given an item's
-;name, e.g. InventoryRead.ahk Coconut, it looks for that one only, as the
-;macro does for a single count, and says what it found.
+;name, or several with commas, e.g. InventoryRead.ahk Coconut,TropicalDrink,
+;it looks for those only, as the macro does for a few counts.
 ;
 ;Bee Swarm must be open; the macro must be stopped. It opens the item menu,
 ;scrolls it from top to bottom and closes it: nothing else is clicked or
@@ -37,9 +37,12 @@ for a in A_Args
 out := A_ScriptDir "\..\settings\inventory.tsv"
 t0 := A_TickCount
 if (one != "") {
-	card := ext_invFind(one)
-	InventoryReadEnd(IsObject(card) ? card.name ": " ((card.text = "") ? "no count" : card.text) " (" Round((A_TickCount - t0) / 1000, 1) " s)"
-		: one " not found (" Round((A_TickCount - t0) / 1000, 1) " s)")
+	found := ext_invFind(StrSplit(one, ","))
+	msg := ""
+	for item in StrSplit(one, ",")
+		msg .= (IsObject(found) && found.Has(k := nm_OCR_Norm(item)))
+			? found[k].name ": " ((found[k].text = "") ? "no count" : found[k].text) "`n" : item ": not found`n"
+	InventoryReadEnd(msg Round((A_TickCount - t0) / 1000, 1) " s")
 }
 items := ext_invScan(&order, &views)
 if !IsObject(items)

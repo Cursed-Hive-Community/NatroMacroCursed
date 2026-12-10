@@ -332,7 +332,6 @@ ext_invScan(&order := 0, &views := 0) {
 ;bitmaps, for the caller to read and dispose of (ext_invReadShots). Returns
 ;1, or 0 with nothing left to dispose of.
 ext_invCapture(&shots) {
-	global windowX, windowY, windowWidth, windowHeight
 	local hwnd, offsetY, pBM, key, prev := "", ended := 0, ok
 	shots := []
 	if !(hwnd := GetRobloxHWND())
@@ -386,15 +385,27 @@ ext_invReadShots(shots, &order := 0) {
 	return items
 }
 
-;How many of one item the menu shows, without reading the rest: its card as
-;ext_invReadView gives it, or 0 when the item is not in the menu or the menu
-;could not be read. The list is opened where the item was last seen (a whole
-;read or an earlier look leaves that), and only read from the top, a view at
-;a time and a name at a time, when it is not there. item is a name as
-;nm_InventorySearch takes it, e.g. "Coconut" or "TropicalDrink".
-ext_invFind(item) {
-	global windowX, windowY, windowWidth, windowHeight
-	local hwnd, offsetY, idx, pBM, card := 0, key, prev := "", at := 0, step := 0
+;How many of some items the menu shows, without reading the rest: a Map
+;from each item to its card as ext_invReadView gives it; an item not in the
+;menu is left out. 0 when the menu could not be opened. items is a name as
+;nm_InventorySearch takes it, e.g. "Coconut", or an array of them: one
+;opening of the menu serves them all, as the goals want two or more counts.
+;
+;When every item's place is known (a whole read or an earlier look leaves
+;it), the list is opened a notch above the first of them - a card is 90 px
+;and a notch 100, so it lands in the top half of the view even with an item
+;more before it - and read downward. What is still missing then is looked
+;for from the top. Names are read a card at a time, counts only for the
+;cards wanted, and the look stops as soon as nothing is missing.
+ext_invFind(items) {
+	local hwnd, offsetY, want := Map(), found := Map(), item, idx, first := 0, start, offset, pBM, key, prev
+	if !IsObject(items)
+		items := [items]
+	for item in items {
+		want[nm_OCR_Norm(item)] := item
+		idx := ext_invIndex(, item)
+		first := ((first = -1) || !idx) ? -1 : (first ? Min(first, idx) : idx)
+	}
 	if !(hwnd := GetRobloxHWND())
 		return 0
 	ActivateRoblox()
@@ -405,46 +416,50 @@ ext_invFind(item) {
 		return 0
 	}
 	ext_invScroll(hwnd, offsetY, -100)
-	;a card is 90 px and a notch 100: opened a notch above where it was, the
-	;card is in the top half of the first view even if one item came before it
-	if (idx := ext_invIndex(, item)) {
-		at := Max(0, idx * 90 // 100 - 1)
-		ext_invScroll(hwnd, offsetY, at)
-		pBM := ext_invShot(hwnd, offsetY)
-		card := ext_invFindIn(pBM, item, at * 100)
-		Gdip_DisposeImage(pBM)
-		if !card
-			ext_invScroll(hwnd, offsetY, -100)
-	}
-	while (!card && (step < 40)) {
-		pBM := ext_invShot(hwnd, offsetY)
-		key := ext_invViewKey(pBM)
-		if (key != prev)
-			card := ext_invFindIn(pBM, item, step * 600)
-		Gdip_DisposeImage(pBM)
-		if (card || (key = prev))
+	start := (first > 0) ? Max(0, first * 90 // 100 - 1) : 0
+	loop 2 {
+		if start
+			ext_invScroll(hwnd, offsetY, start)
+		offset := start * 100, prev := ""
+		loop 40 {
+			pBM := ext_invShot(hwnd, offsetY)
+			key := ext_invViewKey(pBM)
+			if (key != prev)
+				ext_invFindIn(pBM, want, found, offset)
+			Gdip_DisposeImage(pBM)
+			if (!want.Count || (key = prev))
+				break
+			prev := key, offset += 600
+			ext_invScroll(hwnd, offsetY, 6)
+		}
+		if (!want.Count || !start)
 			break
-		prev := key, step++
-		ext_invScroll(hwnd, offsetY, 6)
+		ext_invScroll(hwnd, offsetY, -100), start := 0
 	}
 	nm_OpenMenu()
-	return card
+	return found
 }
 
-;The card of item in a capture scrolled down by offset px, its count read,
-;or 0. Its place in the list is kept for the next look.
-ext_invFindIn(pBM, item, offset) {
-	local top, name, target, c
+;The cards of a capture, scrolled down by offset px, whose names are among
+;want (a Map from nm_OCR_Norm's key to the item): each found goes from want
+;into found, its count read, and its place in the list is kept.
+ext_invFindIn(pBM, want, found, offset) {
+	local top, name, k, item, target, c, hit
 	for top in ext_invCards(pBM) {
-		name := ext_invName(pBM, top)
-		for target in nm_OCR_ItemNames(item)
-			if (nm_OCR_MatchDistance(target, nm_OCR_Norm(name)) <= nm_OCR_Allowed(StrLen(target))) {
-				c := ext_invCount(pBM, top)
-				ext_invIndex(, item, (offset + top - 53) // 90 + 1)
-				return {top: top, name: name, n: c.n, cap: c.cap, text: c.text}
-			}
+		if !want.Count
+			return
+		name := ext_invName(pBM, top), hit := ""
+		for k, item in want
+			for target in nm_OCR_ItemNames(item)
+				if (nm_OCR_MatchDistance(target, nm_OCR_Norm(name)) <= nm_OCR_Allowed(StrLen(target)))
+					hit := k
+		if (hit = "")
+			continue
+		c := ext_invCount(pBM, top)
+		found[hit] := {top: top, name: name, n: c.n, cap: c.cap, text: c.text}
+		ext_invIndex(, want[hit], (offset + top - 53) // 90 + 1)
+		want.Delete(hit)
 	}
-	return 0
 }
 
 ;Where each item was last seen in the list, 1 for the first card (whose top
