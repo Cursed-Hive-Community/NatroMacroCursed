@@ -14120,7 +14120,10 @@ nm_Blender(){
 		Gdip_DisposeImage(BlenderSS)
 		IniWrite TimerInterval, "settings\nm_config.ini", "Blender", "TimerInterval"
 		IniWrite BlenderRot, "settings\nm_config.ini", "Blender", "BlenderRot"
-		IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
+		;Auto's slot 1 lives in memory only (ba_blenderAutoPlan): its "Infinite"
+		;written here would replace the user's own Basic slot
+		if (ba_blenderMode() != 2)
+			IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
 	}
 }
 nm_BlenderRotation() {
@@ -24308,14 +24311,19 @@ ba_goalsPending(item){
 ;seconds old; log them, show them, and send the day's summary when it is due.
 ;The ingredient Auto crafts from is read too, a goal or not.
 ba_goalsRead(maxAge := 300){
+	global BlenderClaim
 	static last := 0, logged := Map()
 	local goals := ba_goalsList(), craft := ba_goalsCraft(), items := Map(), g, item, n, v, now := nowUnix()
 	for g in goals
 		items[g[1]] := 1
 	if craft
 		items[craft[3]] := 1
-	if (!items.Count || (now - last < maxAge))
+	if (!items.Count || (now - last < maxAge)) {
+		;with no goal, Auto still has to clear Natro's slots out of its way
+		if (!items.Count && (ba_blenderMode() = 2) && !BlenderClaim)
+			ba_blenderAutoPlan()
 		return
+	}
 	last := now
 	for item in items {
 		if ((n := ext_hotbarItemCount(item)) = "")
@@ -24329,6 +24337,9 @@ ba_goalsRead(maxAge := 300){
 			try FileAppend now "," FormatTime(A_NowUTC, "yyyy-MM-dd HH:mm:ss") "," item "," n "," (v - n) "`n", A_WorkingDir "\settings\goals_log.csv"
 		}
 	}
+	;new counts, a new plan for Auto; a batch still to claim keeps its amount
+	if ((ba_blenderMode() = 2) && !BlenderClaim)
+		ba_blenderAutoPlan()
 	ba_goalsReport(ba_goalsShow())
 }
 ;The log's rows of the last 30 days, [unix, item, count with what is pending].
@@ -24470,10 +24481,8 @@ ba_blenderDue(){
 	local live := [], next := []
 	if !ba_blenderMode()
 		return 0
-	;from the counts read last, not a new read every second; a batch still to
-	;claim makes the trip due on its own, and its amount is left as it is
-	if ((ba_blenderMode() = 2) && !BlenderClaim)
-		ba_blenderAutoPlan()
+	;Auto's slot 1 is planned when counts are read (ba_goalsRead), not here:
+	;this is asked every second while sipping
 	loop 3
 		live.Push(ext_blenderSlotLive(BlenderItem%A_Index%, BlenderIndex%A_Index%)), next.Push(BlenderNext%A_Index%)
 	return ext_blenderVisitAt(nowUnix(), BlenderTime%LastBlenderRot%, ext_blenderPickAt(BlenderRot, live, next, nowUnix())

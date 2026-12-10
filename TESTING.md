@@ -522,7 +522,9 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
 - [ ] the Collect, Kill and Blender sub-tabs switch in the real window,
       Natro's slots where they were `loads`
 - [ ] Auto crafts 20 Tropical Drinks in game once 200 coconuts are read,
-      claims them, and Basic's slots are untouched in the ini `loads`
+      claims them, and Basic's slots are untouched in the ini `loads`. A
+      review on 10 December found the visit itself writing slot 1's
+      "Infinite" over Basic's index; it is skipped in Auto now
 - [ ] the daily Goals message reaches Discord `loads`
 - [ ] None: no blender trip at all, sipping included `loads`
 
