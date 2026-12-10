@@ -188,7 +188,8 @@ nm_OCR_ReadInventory(pBitmap, searchW := 306) {
 ; Finds an inventory item by its name.
 ; Returns the y of the top of the item's name in pBitmap coordinates (same reference point the old
 ; bitmap searches returned, so callers keep using y+190), or "" if the item isn't visible.
-nm_OCRFindItem(pBitmap, item, searchW := 306) {
+; lines receives what was read (see nm_OCR_ReadInventory), so a search that fails can say what it saw.
+nm_OCRFindItem(pBitmap, item, searchW := 306, &lines := 0) {
 	if !(lines := nm_OCR_ReadInventory(pBitmap, searchW))
 		return ""
 	names := nm_OCR_ItemNames(item), found := 0, bestY := 0, bestD := 99

@@ -15,14 +15,15 @@ nm_InventorySearch(item, direction:="down", prescroll:=0, prescrolldir:="", scro
 		return 0
 
 	; search inventory
-	found := 0, y := 0
+	found := 0, y := 0, seen := []
 	Loop max
 	{
 		ActivateRoblox()
-		if ((y := nm_InventoryLocate(item, hwnd, offsetY)) != "") {
+		if ((y := nm_InventoryLocate(item, hwnd, offsetY, &lines)) != "") {
 			found := 1
 			break ; item found
 		}
+		seen.Push(lines)
 		GetRobloxClientPos(hwnd)
 
 		switch A_Index
@@ -44,6 +45,8 @@ nm_InventorySearch(item, direction:="down", prescroll:=0, prescrolldir:="", scro
 		}
 		Sleep 500 ; wait for scroll to finish
 	}
+	if !found
+		nm_InventoryMissLog(item, seen)
 	return (found ? [30, y+190] : 0) ; return list of coordinates for dragging
 }
 
@@ -55,9 +58,9 @@ nm_InventoryCapture(hwnd, offsetY) {
 }
 
 ; Returns the y of the item's name relative to the inventory capture (windowY+offsetY+150), or "" if not visible
-nm_InventoryLocate(item, hwnd, offsetY) {
+nm_InventoryLocate(item, hwnd, offsetY, &lines := 0) {
 	pBMScreen := nm_InventoryCapture(hwnd, offsetY)
-	y := nm_OCRFindItem(pBMScreen, item)
+	y := nm_OCRFindItem(pBMScreen, item, , &lines)
 	Gdip_DisposeImage(pBMScreen)
 	return y
 }
@@ -85,5 +88,39 @@ nm_InventoryMouseAway() {
 	if (mx >= windowX - 5) && (mx < windowX + 330) {
 		MouseMove windowX + 350, my, 0
 		Sleep 120
+	}
+}
+
+; A search that found nothing writes what it read to settings\inventory_miss.txt: every view whose names
+; changed, and the name nearest to the item. "Missing" alone cannot tell an item that was not there from
+; one that OCR read wrong or the scroll skipped. The file is cut back to its last 128 KB past 256 KB.
+nm_InventoryMissLog(item, seen) {
+	path := nm_OCR_RootDir() "\settings\inventory_miss.txt"
+	text := "", prev := "", best := "", bestD := 99, n := 0
+	for lines in seen {
+		names := ""
+		; braces, or the else would belong to the for: AutoHotkey runs a loop's else when it never iterated
+		if IsObject(lines) {
+			for row in lines {
+				names .= (names = "" ? "" : " | ") row.name
+				for target in nm_OCR_ItemNames(item)
+					if ((d := nm_OCR_MatchDistance(target, row.name)) < bestD)
+						bestD := d, best := row.name
+			}
+		} else
+			names := "(not read)"
+		if (names != prev)
+			text .= "  view " A_Index ": " names "`n", n++
+		prev := names
+	}
+	head := FormatTime(, "yyyy-MM-dd HH:mm:ss") " " item " not found in " seen.Length " views (" n " different)"
+		. "; nearest name: " (best = "" ? "none" : best " at " bestD ", " nm_OCR_Allowed(StrLen(nm_OCR_Norm(item))) " allowed") "`n"
+	try {
+		if (FileExist(path) && (FileGetSize(path) > 262144)) {
+			old := FileRead(path, "UTF-8")
+			FileDelete path
+			FileAppend SubStr(old, -131072), path, "UTF-8"
+		}
+		FileAppend head text, path, "UTF-8"
 	}
 }

@@ -49,12 +49,12 @@ source "$CONFIG"
 # changed file selects every entry/test whose list contains it. Update these
 # when an #Include changes - nm-check.py's own file list is the full set.
 
-COVER_natro="submacros/natro_macro.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/extensions/boostlease.ahk submacros/extensions/interrupts.ahk submacros/extensions/blender.ahk submacros/extensions/fleet.ahk submacros/extensions/fleetstate.ahk lib/FleetHop.ahk submacros/extensions/notices.ahk submacros/extensions/amulet.ahk submacros/extensions/update.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk submacros/extensions/goals.ahk"
+COVER_natro="submacros/natro_macro.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/extensions/boostlease.ahk submacros/extensions/interrupts.ahk submacros/extensions/blender.ahk submacros/extensions/fleet.ahk submacros/extensions/fleetstate.ahk lib/FleetHop.ahk submacros/extensions/notices.ahk submacros/extensions/amulet.ahk submacros/extensions/update.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk submacros/extensions/goals.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk"
 COVER_fleet="submacros/Fleet.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk lib/FleetHop.ahk"
 COVER_sockettest="submacros/SocketSelfTest.ahk lib/Socket.ahk"
 COVER_fleettest="submacros/FleetSelfTest.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/Fleet.ahk"
 COVER_background="submacros/background.ahk submacros/extensions/guidshots.ahk submacros/extensions/passives.ahk submacros/extensions/guidread.ahk"
-COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk"
+COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk"
 # the real background.ahk, started as natro_macro starts it, with no Roblox
 COVER_guidreadtest="submacros/GuidReadSelfTest.ahk submacros/background.ahk submacros/extensions/guidread.ahk submacros/extensions/passives.ahk submacros/extensions/guidshots.ahk"
 COVER_passivetest="submacros/PassiveSelfTest.ahk submacros/extensions/passives.ahk"
@@ -94,6 +94,7 @@ ALL_FILES=(
   submacros/extensions/hotbar.ahk
   submacros/extensions/paperbar.ahk
   submacros/extensions/goals.ahk
+  lib/nm_InventorySearch.ahk lib/nm_OCR.ahk
   submacros/GuidReadSelfTest.ahk
   submacros/FleetMacroStub.ahk submacros/FleetElectionTest.ahk
 )

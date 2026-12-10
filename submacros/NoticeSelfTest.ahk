@@ -34,6 +34,8 @@ OnError(SelfTestError)
 #Include "%A_ScriptDir%\extensions\notices.ahk"
 #Include "%A_ScriptDir%\extensions\hotbar.ahk"
 #Include "%A_ScriptDir%\extensions\paperbar.ahk"
+#Include "nm_OpenMenu.ahk"
+#Include "nm_InventorySearch.ahk"
 
 ;ext_planterNotice tries Natro's pictures first; not reached here
 nm_imgSearch(*) {
@@ -196,6 +198,16 @@ for name, want in Map("finished_near", "1", "finished_far", "1", "grown_82_bloom
 	Gdip_DisposeImage(pBM)
 	Check(Abs(got - want) <= 0.02, name ".png: label read as " Round(got, 3) ", wanted " want)
 }
+
+;A search that finds nothing says what it read, and how near it came
+missLog := A_ScriptDir "\..\settings\inventory_miss.txt"
+try FileDelete missLog
+nm_InventoryMissLog("PetalPlanter", [[{name: "tackyplanter"}, {name: "pesticideplanter"}], [{name: "tackyplanter"}, {name: "pesticideplanter"}], 0])
+missText := FileExist(missLog) ? FileRead(missLog, "UTF-8") : ""
+Check(InStr(missText, "PetalPlanter not found in 3 views (2 different); nearest name: tackyplanter at ")
+	&& InStr(missText, "view 1: tackyplanter | pesticideplanter") && InStr(missText, "view 3: (not read)") && !InStr(missText, "view 2:")
+	, "a failed search writes the names it read")
+try FileDelete missLog
 
 Report()
 return

@@ -532,6 +532,12 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
       `loads`
 - [ ] no false finished read left in a day of sipping `loads`
 
+### A search of the item menu that finds nothing
+
+- [x] a search that finds nothing writes the names it read, each view once,
+      and the nearest name to `settings\inventory_miss.txt` `test`
+- [ ] that file says why a planter was "Missing" in real use `loads`
+
 ### Coconuts on the hotbar, and the token link trip
 
 Asked for on 9 December. The reader is `submacros/extensions/hotbar.ahk`, the
