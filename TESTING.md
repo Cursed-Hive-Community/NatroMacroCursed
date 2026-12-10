@@ -532,6 +532,25 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
       `loads`
 - [ ] no false finished read left in a day of sipping `loads`
 
+### The whole item menu, read
+
+- [x] every whole card of the 16 captures found and named, 128 of 128;
+      every count drawn read right or not at all, 4 of 114 not read (the
+      6 to 8 px ones and Jelly Beans) `test`: NoticeSelfTest on the test PC.
+      The grids come from these same captures, so this is a regression
+      check; leaving each item's grids out in turn, 398 of 424 characters
+      were read and none wrong
+- [x] the whole menu read in game twice, the same 107 items both times,
+      every name and every count right but 4 not read, 85 and 218 s on the
+      test PC with four Roblox windows open `watched` (screenshots read,
+      10 December)
+- [ ] a read whose list stops moving part way is given up rather than
+      returned short `loads`: the case was seen (56 of 107 items, someone
+      using the window), the check was written after it
+- [ ] `tools\InventoryRead.ahk` writes `settings\inventory.tsv` `loads`
+- [ ] any window size but 1920x1080, any other account's inventory
+      `untested`
+
 ### A search of the item menu that finds nothing
 
 - [x] a search that finds nothing writes the names it read, each view once,

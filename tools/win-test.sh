@@ -54,7 +54,7 @@ COVER_fleet="submacros/Fleet.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetS
 COVER_sockettest="submacros/SocketSelfTest.ahk lib/Socket.ahk"
 COVER_fleettest="submacros/FleetSelfTest.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/Fleet.ahk"
 COVER_background="submacros/background.ahk submacros/extensions/guidshots.ahk submacros/extensions/passives.ahk submacros/extensions/guidread.ahk"
-COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk"
+COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk submacros/extensions/inventory.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk"
 # the real background.ahk, started as natro_macro starts it, with no Roblox
 COVER_guidreadtest="submacros/GuidReadSelfTest.ahk submacros/background.ahk submacros/extensions/guidread.ahk submacros/extensions/passives.ahk submacros/extensions/guidshots.ahk"
 COVER_passivetest="submacros/PassiveSelfTest.ahk submacros/extensions/passives.ahk"
@@ -94,7 +94,7 @@ ALL_FILES=(
   submacros/extensions/hotbar.ahk
   submacros/extensions/paperbar.ahk
   submacros/extensions/goals.ahk
-  lib/nm_InventorySearch.ahk lib/nm_OCR.ahk
+  submacros/extensions/inventory.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk
   submacros/GuidReadSelfTest.ahk
   submacros/FleetMacroStub.ahk submacros/FleetElectionTest.ahk
 )
@@ -190,9 +190,10 @@ if [ "$SYNC" -eq 1 ]; then
     scp -q -r -o LogLevel=ERROR tools/hive-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     scp -q -r -o LogLevel=ERROR tools/hotbar-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     scp -q -r -o LogLevel=ERROR tools/paperbar-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
+    scp -q -r -o LogLevel=ERROR tools/inventory-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     $SSH "cd ${WIN_REPO} && if not exist nm_image_assets\\items mkdir nm_image_assets\\items" >/dev/null 2>&1 || true
     scp -q -r -o LogLevel=ERROR nm_image_assets/items/. "${VM_USER}@${VM_HOST}:${VM_REPO}/nm_image_assets/items/"
-    echo "   notice, hive, hotbar and paper planter shots copied"
+    echo "   notice, hive, hotbar, paper planter and inventory shots copied"
   fi
 fi
 

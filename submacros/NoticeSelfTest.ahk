@@ -34,6 +34,7 @@ OnError(SelfTestError)
 #Include "%A_ScriptDir%\extensions\notices.ahk"
 #Include "%A_ScriptDir%\extensions\hotbar.ahk"
 #Include "%A_ScriptDir%\extensions\paperbar.ahk"
+#Include "%A_ScriptDir%\extensions\inventory.ahk"
 #Include "nm_OpenMenu.ahk"
 #Include "nm_InventorySearch.ahk"
 
@@ -198,6 +199,39 @@ for name, want in Map("finished_near", "1", "finished_far", "1", "grown_82_bloom
 	Gdip_DisposeImage(pBM)
 	Check(Abs(got - want) <= 0.02, name ".png: label read as " Round(got, 3) ", wanted " want)
 }
+
+;The item menu (extensions\inventory.ahk): the whole list of the test PC's
+;account on 10 December, 16 captures six notches apart, as ext_invScan takes
+;them. expected.tsv has every whole card, its name and its count as read by
+;eye. A count may go unread ("?"), never be wrong; the four unread here are
+;the smallest, 6 to 8 px tall, Jelly Beans' aside.
+expect := Map(), wrong := 0, unread := 0
+loop read A_ScriptDir "\..\tools\inventory-shots\expected.tsv" {
+	f := StrSplit(A_LoopReadLine, "`t")
+	if ((A_Index = 1) || (f.Length < 4))
+		continue
+	if !expect.Has(f[1])
+		expect[f[1]] := []
+	expect[f[1]].Push({top: Integer(f[2]), name: f[3], count: f[4]})
+}
+for view, want in expect {
+	pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\inventory-shots\view_" Format("{:02}", view) ".png")
+	rows := ext_invReadView(pBM)
+	Gdip_DisposeImage(pBM)
+	same := (rows.Length = want.Length), names := ""
+	for r in rows {
+		w := (A_Index <= want.Length) ? want[A_Index] : {top: -1, name: "", count: ""}
+		if ((r.top != w.top) || (r.name != w.name))
+			same := 0, names .= " " r.top ":" r.name
+		if (r.text = "?")
+			unread++
+		else if (r.text != w.count)
+			wrong++
+	}
+	Check(same, "view_" Format("{:02}", view) ".png: " rows.Length " cards, named as expected" names)
+}
+Check(!wrong, "inventory counts: " wrong " read wrong")
+Check(unread <= 4, "inventory counts: " unread " not read, at most 4 expected")
 
 ;A search that finds nothing says what it read, and how near it came
 missLog := A_ScriptDir "\..\settings\inventory_miss.txt"
