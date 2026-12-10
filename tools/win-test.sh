@@ -190,10 +190,11 @@ if [ "$SYNC" -eq 1 ]; then
     scp -q -r -o LogLevel=ERROR tools/hive-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     scp -q -r -o LogLevel=ERROR tools/hotbar-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     scp -q -r -o LogLevel=ERROR tools/paperbar-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
+    scp -q -r -o LogLevel=ERROR tools/pollen-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     scp -q -r -o LogLevel=ERROR tools/inventory-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     $SSH "cd ${WIN_REPO} && if not exist nm_image_assets\\items mkdir nm_image_assets\\items" >/dev/null 2>&1 || true
     scp -q -r -o LogLevel=ERROR nm_image_assets/items/. "${VM_USER}@${VM_HOST}:${VM_REPO}/nm_image_assets/items/"
-    echo "   notice, hive, hotbar, paper planter and inventory shots copied"
+    echo "   notice, hive, hotbar, paper planter, pollen and inventory shots copied"
   fi
 fi
 

@@ -114,3 +114,94 @@ ext_sipDriftUsual(hist) {
 	n := s.Length
 	return Mod(n, 2) ? s[(n + 1) // 2] : (s[n // 2] + s[n // 2 + 1]) / 2
 }
+
+;Pollen coming in: the same drift, seen within a minute rather than ten.
+;
+;The user's rule, 10 December: while the character sips, its bees gather in
+;the field above, so pollen comes in, and only then. The top bar says so:
+;"(+18,545/sec)" after the pollen. Of 52 captures from the user's installs,
+;7 to 10 December, 30 showed 14,881 to 83,615 a second, two 1,404 and 2,431,
+;five 39 to 145 and 15 none; the character that had drifted into the corner
+;on the 10th showed +43 at 9:36 and nothing at 9:41 and 9:46. The pollen
+;itself says nothing: the hive converts it as it comes, and
+;"0/40,359,375 (+39,961/sec)" is a character sipping.
+;
+;What the pollen box says is coming in, a second. pBM is the box cut from the
+;top bar, 245 by 44 from 55 px right of the window's middle and 4 px above
+;offsetY. 0 when the box shows no rate, "" when the box is not seen (dimmed
+;behind a window) or the OCR could not run.
+;
+;Windows OCR reads the rate and never the pollen before it, all 37 rates of
+;those captures exactly once the box's edges are cut away, so a box with no
+;rate reads as nothing: the grey field tells that apart from no box at all.
+;Inverted it read fewer, turned black on white nearly none (scale 3 here,
+;2 and 4 tried on the others).
+ext_pollenRate(pBM) {
+	local pF, r, line, text := ""
+	if !ext_pollenBox(pBM)
+		return ""
+	pF := Gdip_CloneBitmapArea(pBM, 3, 6, 222, 30)
+	r := nm_OCR_FromBitmap(pF, 3)
+	Gdip_DisposeImage(pF)
+	if !r
+		return ""
+	for line in r.Lines
+		text .= line.Text " "
+	return ext_pollenParse(text)
+}
+
+;The number before "/sec", whatever the OCR language made of its comma; the
+;pollen's own "/" is followed by a digit. "(" is often read "1", ")" "J".
+ext_pollenParse(text) {
+	local m
+	return RegExMatch(text, "(\d[\d.,']*)\s*/\s*[sS5]", &m) ? Integer(RegExReplace(m[1], "\D")) : 0
+}
+
+;Is the box's grey field there? Half or more of it in the 52 captures, text
+;and fill aside, and none in the one behind the dimmed screen of a window.
+ext_pollenBox(pBM) {
+	local x, y, c, r, g, b, n := 0, grey := 0
+	loop 14 {
+		y := 6 + 2 * A_Index
+		loop 107 {
+			x := 6 + 2 * A_Index, n++
+			c := Gdip_GetPixel(pBM, x, y)
+			r := (c >> 16) & 0xFF, g := (c >> 8) & 0xFF, b := c & 0xFF
+			if ((Min(r, g, b) >= 75) && (Max(r, g, b) <= 135) && (Max(r, g, b) - Min(r, g, b) <= 30))
+				grey++
+		}
+	}
+	return grey >= 0.4 * n
+}
+
+;Has no pollen come in for a minute? state is {good: 0, reads: 0, ever: 0},
+;kept by the caller, good set to the start and reads cleared when a
+;new stretch of sipping starts. t is in seconds, rate what ext_pollenRate
+;gave, full whether the bag is 95% full or more. Returns the seconds since
+;pollen last came in, once that is a minute over at least six reads, else 0.
+;
+;Any rate at all is pollen coming in. A floor was tried, a thousand a second,
+;and dropped on the user's word: an account with fewer or weaker bees may
+;never reach it. So a character drifted where a little still comes in (+43
+;at 9:36) is seen once that stops, as it had five minutes later. A minute
+;covers the seconds Space is let go for a read or an errand, and a walk back
+;costs about 70 s. A full bag
+;cannot take pollen, so it says nothing either way. Until a rate has once
+;been read in this session the reader has not shown it works on this screen,
+;and its silence is not taken for a drift: the pace (ext_sipDrift) still is.
+ext_sipPollen(state, t, rate, full := 0) {
+	local gone
+	if (rate = "")
+		return 0
+	if (rate || full) {
+		if rate
+			state.ever := 1
+		state.good := t, state.reads := 0
+		return 0
+	}
+	state.reads++
+	if (!state.ever || (state.reads < 6) || (t - state.good < 60))
+		return 0
+	gone := t - state.good, state.good := t, state.reads := 0
+	return gone
+}

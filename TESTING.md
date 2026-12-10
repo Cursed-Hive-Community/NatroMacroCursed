@@ -495,9 +495,21 @@ Coconut (Paper) window.
 - [x] two slow five-minute gaps in a row (each over 1.4 times the usual
       pace) are seen as a drift off the spot, on the Red's reads of 9 and
       10 December: both drifts of the 10th caught 10 minutes in, two good
-      planters never `test`: NoticeSelfTest on the test PC. Replayed on
+      planters never `wire`: NoticeSelfTest on the test PC. Replayed on
       the whole log (486 gaps), once besides, on two wrong reads
-- [ ] a drift sends the character back: "stopped for the planter too far",
+- [x] the pollen box's rate is read off 52 Discord captures from the
+      user's installs, 7 to 10 December: every rate exact, a box with none
+      as 0, a screen dimmed behind a window as unread `wire`:
+      NoticeSelfTest on the test PC
+- [x] a minute with no rate shown, over six reads, is a drift; any rate
+      counts, however small (no floor, the user's word). The seconds Space
+      is let go, unread boxes and a full bag are not, nor anything before
+      a first rate is read `wire`: NoticeSelfTest
+- [ ] the rate holds steady while the character jumps and sips, so no
+      minute goes by without one `untested`: only captures at reads, when
+      Space was let go, were seen
+- [ ] a drift sends the character back: "stopped for the planter too far
+      (no pollen for 60 s)" or, by the pace, "(3.4 h pace)",
       `proshop_debug_sip_drift.png`, then the walk to sip `loads`
 - [ ] the walk back puts it where it sips `untested`
 

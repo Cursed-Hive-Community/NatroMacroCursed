@@ -24539,13 +24539,14 @@ ba_coconutPaperSip(){
 ;found Roblox not in front. sipTo is when the sipping itself ended: an errand
 ;is run from in here and returns long after.
 ba_coconutPaperSipOnce(&lostFocus := 0, &sipTo := 0){
-	global SC_Space, youDied, CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect
-	static drift := {last: 0, slow: 0, hist: []}
-	local why := "", lastRead := 0, misses := 0, lastAsk := 0, p := 0, pace
+	global SC_Space, youDied, CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect, BackpackPercent
+	static drift := {last: 0, slow: 0, hist: []}, pollen := {good: 0, reads: 0, ever: 0}
+	local why := "", lastRead := 0, misses := 0, lastAsk := 0, lastLook := 0, p := 0, pace, gone
 	lostFocus := 0
 	;the pace is measured within one stretch: an errand or a harvest between two
 	;reads says nothing about where the character stood
 	drift.last := 0, drift.slow := 0
+	pollen.good := nowUnix(), pollen.reads := 0
 	loop {
 		Sleep 1000
 		sipTo := nowUnix()
@@ -24589,6 +24590,14 @@ ba_coconutPaperSipOnce(&lostFocus := 0, &sipTo := 0){
 				}
 			} else if (++misses >= 2) {
 				why := "the planter out of sight"
+				break
+			}
+		}
+		;and the pollen coming in, every five seconds: the drift within a minute
+		if ((nowUnix() - lastLook >= 5) && WinActive("Roblox")) {
+			lastLook := nowUnix()
+			if (gone := ext_sipPollen(pollen, nowUnix(), ba_pollenRate(), BackpackPercent >= 95)) {
+				why := "the planter too far (no pollen for " gone " s)" ba_dumpProShopScreen("sip_drift", 1)
 				break
 			}
 		}
@@ -24714,6 +24723,20 @@ ba_gotoProShop(){
 	nm_setStatus("Traveling", "Pro Shop")
 	nm_gotoCollect("normalmm")
 	nm_gotoCollect("normalmmtoproshop")
+}
+;The pollen coming in a second, off the top bar (extensions\paperbar.ahk),
+;or "" when it cannot be read. The pollen box sits right of the window's
+;middle from offsetY down, 293 by 36 at 1920 by 1080; its label is left out.
+ba_pollenRate(){
+	local hwnd, offsetY, pBM, rate
+	if !(hwnd := GetRobloxHWND())
+		return ""
+	offsetY := GetYOffset(hwnd)
+	GetRobloxClientPos(hwnd)
+	pBM := Gdip_BitmapFromScreen(windowX + windowWidth // 2 + 55 "|" windowY + offsetY - 4 "|245|44")
+	rate := ext_pollenRate(pBM)
+	Gdip_DisposeImage(pBM)
+	return rate
 }
 ;When the shop is not recognised, save what the macro is looking at: the
 ;templates are cut from screenshots taken by hand, and only a picture from a

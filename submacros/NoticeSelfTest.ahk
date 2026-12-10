@@ -227,6 +227,71 @@ Check(SipDriftRun({last: 0, slow: 0, hist: []}, [[0, 0.30], [300, 0.30], [600, 0
 	, "sipping drift: a planter that stops growing, with no usual pace yet")
 Check((Abs(ext_sipDriftUsual([1.5, 1.9, 1.6, 1.7]) - 1.65) < 1e-9) && (ext_sipDriftUsual([1.5]) = 2), "sipping drift: the usual pace")
 
+;Pollen coming in (extensions\paperbar.ahk), the faster sign of the same
+;drift: the pollen box of 52 Discord captures from the user's installs, 7 to
+;10 December, as ba_pollenRate cuts it. expected.tsv has the pollen and the
+;rate as read by eye; red_hive_fail_window is a screen dimmed behind a window.
+;Every rate must come out exact, and a box with none as 0.
+wrong := "", shotCount := 0
+loop read A_ScriptDir "\..\tools\pollen-shots\expected.tsv" {
+	f := StrSplit(A_LoopReadLine, "`t")
+	if ((A_Index = 1) || (f.Length < 4))
+		continue
+	shotCount++
+	pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\pollen-shots\" f[1] ".png")
+	got := ext_pollenRate(pBM)
+	Gdip_DisposeImage(pBM)
+	want := (f[1] = "red_hive_fail_window") ? "" : Integer(f[4])
+	if (got !== want)
+		wrong .= " " f[1] " read " (got = "" ? "nothing" : got) " for " (want = "" ? "nothing" : want)
+}
+Check((shotCount = 52) && (wrong = ""), "pollen coming in: " shotCount " boxes read" (wrong = "" ? ", every rate exact" : ":" wrong))
+Check((ext_pollenParse("1+83,615/secJ ") = 83615) && (ext_pollenParse("(+18.545/sec) ") = 18545)
+	&& (ext_pollenParse("9,620 (+20,774/sec) ") = 20774) && (ext_pollenParse("3 (+22,706/sec) ") = 22706)
+	&& (ext_pollenParse("") = 0), "pollen coming in: the OCR's own spellings of a rate")
+
+;reads every five seconds, [t, rate] or [t, rate, full]; when the first drift
+;is seen, and how long without pollen it says
+PollenRun(state, reads, &gone := 0) {
+	local r, g
+	state.good := reads[1][1], state.reads := 0, gone := 0
+	for r in reads
+		if (g := ext_sipPollen(state, r[1], r[2], (r.Length > 2) ? r[3] : 0)) {
+			gone := g
+			return r[1]
+		}
+	return 0
+}
+PollenReads(from, to, rate, full := 0) {
+	local out := [], t := from
+	while (t <= to)
+		out.Push([t, rate, full]), t += 5
+	return out
+}
+PollenJoin(parts*) {
+	local out := [], part, r
+	for part in parts
+		for r in part
+			out.Push(r)
+	return out
+}
+pollen := {good: 0, reads: 0, ever: 0}
+Check(!PollenRun(pollen, PollenReads(0, 300, 0)), "pollen coming in: never, while no rate has ever been read")
+Check(!PollenRun(pollen, PollenJoin(PollenReads(0, 120, 18545), PollenReads(125, 155, 0), PollenReads(160, 300, 20774)))
+	, "pollen coming in: half a minute without, Space let go for a read, never")
+Check((PollenRun(pollen, PollenJoin(PollenReads(0, 120, 18545), PollenReads(125, 300, 0)), &gone) = 180) && (gone = 60)
+	, "pollen coming in: none after a good start, seen a minute on")
+Check(!PollenRun(pollen, PollenReads(0, 600, 43))
+	, "pollen coming in: +43 a second is still pollen, a weak hive's, never")
+Check(PollenRun(pollen, PollenReads(1000, 1100, 0)) = 1060
+	, "pollen coming in: a stretch that never gets any, seen a minute after it starts")
+Check(PollenRun(pollen, PollenJoin(PollenReads(0, 10, 18545), PollenReads(15, 100, ""), PollenReads(105, 125, 0))) = 0
+	, "pollen coming in: unread boxes do not count, five reads are not six")
+Check(PollenRun(pollen, PollenJoin(PollenReads(0, 10, 18545), PollenReads(15, 100, ""), PollenReads(105, 135, 0))) = 130
+	, "pollen coming in: six reads without, after the unread ones")
+Check(!PollenRun(pollen, PollenJoin(PollenReads(0, 60, 18545), PollenReads(65, 400, 0, 1)))
+	, "pollen coming in: a full bag takes none, never")
+
 ;The item menu (extensions\inventory.ahk): the whole list of the test PC's
 ;account on 10 December, 16 captures six notches apart, as ext_invScan takes
 ;them. expected.tsv has every whole card, its name and its count as read by
