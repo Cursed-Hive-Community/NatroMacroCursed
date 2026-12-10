@@ -492,6 +492,14 @@ Coconut (Paper) window.
       (half an hour is the floor then) `loads`. Replayed on the nine
       cycles above it brings each harvest 0.4 minutes earlier on average;
       what it is for is a log that shows the real grow time
+- [x] two slow five-minute gaps in a row (each over 1.4 times the usual
+      pace) are seen as a drift off the spot, on the Red's reads of 9 and
+      10 December: both drifts of the 10th caught 10 minutes in, two good
+      planters never `test`: NoticeSelfTest on the test PC. Replayed on
+      the whole log (486 gaps), once besides, on two wrong reads
+- [ ] a drift sends the character back: "stopped for the planter too far",
+      `proshop_debug_sip_drift.png`, then the walk to sip `loads`
+- [ ] the walk back puts it where it sips `untested`
 
 ### Goals, and the Blender's modes
 

@@ -24029,8 +24029,8 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 ;what swings the view up to it. It has been in the ground since
 ;CoconutPaperPlantedAt, so the progress divides straight into the real
 ;full-grow time, degradation included, without modelling a mechanic the game
-;never puts a number on.
-ba_coconutPaperTimeUpdate(note := ""){
+;never puts a number on. read receives the fraction read, 0 for none.
+ba_coconutPaperTimeUpdate(note := "", &read := 0){
 	global CoconutPaperPlantedAt, CoconutPaperSlot, PlanterHarvestTime3, RotUp, RotDown, ZoomOut
 	local p := 0, grow
 	nm_setStatus("Checking", "Paper Planter growth")
@@ -24053,6 +24053,7 @@ ba_coconutPaperTimeUpdate(note := ""){
 		sendinput "{" RotUp " 4}"
 		return 0
 	}
+	read := p
 	if (p > 0) {
 		grow := ba_effectiveGrowTime(CoconutPaperSlot, 1, p)
 		ba_coconutPaperPredict(grow)
@@ -24530,8 +24531,12 @@ ba_coconutPaperSip(){
 ;is run from in here and returns long after.
 ba_coconutPaperSipOnce(&lostFocus := 0, &sipTo := 0){
 	global SC_Space, youDied, CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect
-	local why := "", lastRead := 0, misses := 0, lastAsk := 0
+	static drift := {last: 0, slow: 0, hist: []}
+	local why := "", lastRead := 0, misses := 0, lastAsk := 0, p := 0, pace
 	lostFocus := 0
+	;the pace is measured within one stretch: an errand or a harvest between two
+	;reads says nothing about where the character stood
+	drift.last := 0, drift.slow := 0
 	loop {
 		Sleep 1000
 		sipTo := nowUnix()
@@ -24566,9 +24571,14 @@ ba_coconutPaperSipOnce(&lostFocus := 0, &sipTo := 0){
 			Sleep 1200
 			lastRead := nowUnix()
 			ba_goalsRead()
-			if ba_coconutPaperTimeUpdate("sipping")
+			if ba_coconutPaperTimeUpdate("sipping", &p) {
 				misses := 0
-			else if (++misses >= 2) {
+				;seen, but growing as if nobody sipped: walked back to (extensions\paperbar.ahk)
+				if (pace := ext_sipDrift(drift, nowUnix(), p)) {
+					why := "the planter too far (" Round(pace, 1) " h pace)" ba_dumpProShopScreen("sip_drift", 1)
+					break
+				}
+			} else if (++misses >= 2) {
 				why := "the planter out of sight"
 				break
 			}

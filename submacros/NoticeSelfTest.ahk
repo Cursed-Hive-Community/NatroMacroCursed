@@ -200,6 +200,33 @@ for name, want in Map("finished_near", "1", "finished_far", "1", "grown_82_bloom
 	Check(Abs(got - want) <= 0.02, name ".png: label read as " Round(got, 3) ", wanted " want)
 }
 
+;Drift off the sipping spot (extensions\paperbar.ahk), on the reads the Red
+;install logged while sipping. The night of 9 to 10 December and the morning
+;of the 10th sipped well; at 9:36 that morning the character arrived in the
+;corner, and at 10:23 slid there after a good start.
+SipDriftRun(state, reads) {
+	local r, g, at := 0
+	state.last := 0, state.slow := 0
+	for r in reads
+		if ((g := ext_sipDrift(state, r[1], r[2])) && !at)
+			at := A_Index
+	return at
+}
+drift := {last: 0, slow: 0, hist: []}
+Check(!SipDriftRun(drift, [[1796859122, 0.0100], [1796859424, 0.0653], [1796859725, 0.1105], [1796860026, 0.1684], [1796860327, 0.2051], [1796860628, 0.2487], [1796860929, 0.2984], [1796861230, 0.3421], [1796861531, 0.3862], [1796861832, 0.4439], [1796862133, 0.4919], [1796862434, 0.5489], [1796862735, 0.6034], [1796863036, 0.6522], [1796863337, 0.7039], [1796863638, 0.7534], [1796863940, 0.8014], [1796864241, 0.8540], [1796864542, 0.9015], [1796864843, 0.9457], [1796865144, 0.9921]])
+	, "sipping drift: a good night's planter, never")
+Check(!SipDriftRun(drift, [[1796884447, 0.0050], [1796884748, 0.0450], [1796885049, 0.0909], [1796885350, 0.1421], [1796885651, 0.1846], [1796885952, 0.2216], [1796886253, 0.2708], [1796886555, 0.3194], [1796886856, 0.3704], [1796887157, 0.4096], [1796887459, 0.4516]])
+	, "sipping drift: a good morning, never")
+Check(SipDriftRun(drift, [[1796891788, 0.0100], [1796892090, 0.0342], [1796892390, 0.0531], [1796892691, 0.0818], [1796892992, 0.1038]]) = 3
+	, "sipping drift: arrived in the corner at 9:36, seen at the third read, 10 min on")
+Check(SipDriftRun(drift, [[1796894278, 0.2000], [1796894580, 0.2589], [1796894880, 0.2804], [1796895181, 0.3019]]) = 4
+	, "sipping drift: slid off after a good start, seen at the fourth read")
+Check(!SipDriftRun({last: 0, slow: 0, hist: []}, [[0, 0.30], [300, 0.31], [600, 0.995], [900, 0.996]])
+	, "sipping drift: one slow gap, then a planter about to be harvested, never")
+Check(SipDriftRun({last: 0, slow: 0, hist: []}, [[0, 0.30], [300, 0.30], [600, 0.30]]) = 3
+	, "sipping drift: a planter that stops growing, with no usual pace yet")
+Check((Abs(ext_sipDriftUsual([1.5, 1.9, 1.6, 1.7]) - 1.65) < 1e-9) && (ext_sipDriftUsual([1.5]) = 2), "sipping drift: the usual pace")
+
 ;The item menu (extensions\inventory.ahk): the whole list of the test PC's
 ;account on 10 December, 16 captures six notches apart, as ext_invScan takes
 ;them. expected.tsv has every whole card, its name and its count as read by

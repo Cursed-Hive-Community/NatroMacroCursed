@@ -52,3 +52,65 @@ ext_paperBarRead(pBM, w, h) {
 		p := 1
 	return p
 }
+
+;Has the character drifted off the spot where its bees reach the planter?
+;
+;Asked for on 10 December: the character, jumping under the planter for an
+;hour or two, sometimes slides into the corner or off the low wall, still
+;sees the planter, and no longer sips. Nothing said so: on the Red install
+;that morning it sipped for nothing from 9:36 to past 10:48. Its pace gives
+;it away. Between two reads five minutes apart, a sipped planter grew at a
+;pace worth 1.4 to 2.4 hours a planter (486 such gaps, 7 to 10 December);
+;drifted, 2.9 to 4.4 hours, or not at all.
+;
+;So a gap slower than 1.4 times the usual pace is slow, and two slow gaps in
+;a row (ten minutes) say the character has drifted. The usual pace is the
+;median of the last twelve gaps that were not slow, or 2 hours, the sipped
+;grow time of 9 and 10 December, until there are three. Over that log it
+;fires on the three drifts of 10 December and once besides, on 9 December
+;at 17:54, where two reads in a row were wrong (0.62 then 0.78 five minutes
+;later): a walk back to the planter for nothing, about 70 s.
+;
+;state is {last: 0, slow: 0, hist: []}, kept by the caller, last and slow
+;cleared when a new stretch of sipping starts. t is in seconds, p the bar.
+;Returns the pace of the last gap, in hours a planter, when it is the second
+;slow one in a row, else 0. A planter at 99% or more is left out: it is
+;about to be harvested, and a finished read says nothing about pace.
+ext_sipDrift(state, t, p) {
+	local grow
+	if ((p <= 0) || (p >= 0.99)) {
+		state.last := 0
+		return 0
+	}
+	if (IsObject(state.last) && (t - state.last[1] >= 200) && (t - state.last[1] <= 700)) {
+		grow := (p > state.last[2]) ? (t - state.last[1]) / 3600 / (p - state.last[2]) : 99
+		if (grow > 1.4 * ext_sipDriftUsual(state.hist)) {
+			if (++state.slow >= 2) {
+				state.slow := 0, state.last := 0
+				return grow
+			}
+		} else {
+			state.slow := 0, state.hist.Push(grow)
+			if (state.hist.Length > 12)
+				state.hist.RemoveAt(1)
+		}
+	}
+	state.last := [t, p]
+	return 0
+}
+
+ext_sipDriftUsual(hist) {
+	local s := [], v, i, n, tmp
+	if (hist.Length < 3)
+		return 2
+	for v in hist
+		s.Push(v)
+	loop s.Length - 1 {
+		i := A_Index
+		loop s.Length - i
+			if (s[A_Index] > s[A_Index + 1])
+				tmp := s[A_Index], s[A_Index] := s[A_Index + 1], s[A_Index + 1] := tmp
+	}
+	n := s.Length
+	return Mod(n, 2) ? s[(n + 1) // 2] : (s[n // 2] + s[n // 2 + 1]) / 2
+}
