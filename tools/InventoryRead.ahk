@@ -1,5 +1,7 @@
 ﻿;InventoryRead.ahk - reads the whole item menu and writes it to
-;settings\inventory.tsv: name, count as drawn, amount, cap.
+;settings\inventory.tsv: name, count as drawn, amount, cap. Given an item's
+;name, e.g. InventoryRead.ahk Coconut, it looks for that one only, as the
+;macro does for a single count, and says what it found.
 ;
 ;Bee Swarm must be open; the macro must be stopped. It opens the item menu,
 ;scrolls it from top to bottom and closes it: nothing else is clicked or
@@ -26,11 +28,19 @@ OnExit((*) => Gdip_Shutdown(pToken))
 (shrine := Map()).CaseSense := 0
 #Include "%A_ScriptDir%\..\nm_image_assets\general\bitmaps.ahk"
 
-quiet := 0
+quiet := 0, one := ""
 for a in A_Args
-	quiet := quiet || (a = "/quiet")
+	if (a = "/quiet")
+		quiet := 1
+	else
+		one := a
 out := A_ScriptDir "\..\settings\inventory.tsv"
 t0 := A_TickCount
+if (one != "") {
+	card := ext_invFind(one)
+	InventoryReadEnd(IsObject(card) ? card.name ": " ((card.text = "") ? "no count" : card.text) " (" Round((A_TickCount - t0) / 1000, 1) " s)"
+		: one " not found (" Round((A_TickCount - t0) / 1000, 1) " s)")
+}
 items := ext_invScan(&order, &views)
 if !IsObject(items)
 	InventoryReadEnd("The item menu could not be read whole: is Bee Swarm open, and nobody using the window?")

@@ -555,6 +555,13 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
 - [ ] a read whose list stops moving part way is given up rather than
       returned short `loads`: the case was seen (56 of 107 items, someone
       using the window), the check was written after it
+- [x] the end of the list is told from the name bands alone, a sparkle on
+      an icon changing nothing; a look for one item reads Tropical Drink
+      x1092 off view 3 and places it 20th `test`: NoticeSelfTest
+- [ ] captured first and read after, 300 ms a step: the menu open for
+      seconds rather than minutes `untested`
+- [ ] a look for one item opened where it was last seen, read from the top
+      when it is not there `untested`
 - [ ] `tools\InventoryRead.ahk` writes `settings\inventory.tsv` `loads`
 - [ ] any window size but 1920x1080, any other account's inventory
       `untested`

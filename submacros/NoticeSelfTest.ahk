@@ -260,6 +260,27 @@ for view, want in expect {
 Check(!wrong, "inventory counts: " wrong " read wrong")
 Check(unread <= 4, "inventory counts: " unread " not read, at most 4 expected")
 
+;the end of the list is told by the name bands alone: a view is itself, the
+;next view is not, and the last two captures of the list are alike
+pA := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\inventory-shots\view_15.png")
+pB := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\inventory-shots\view_16.png")
+pC := Gdip_CloneBitmapArea(pB, 0, 0, Gdip_GetImageWidth(pB), Gdip_GetImageHeight(pB))
+Check((ext_invViewKey(pB) = ext_invViewKey(pC)) && (ext_invViewKey(pA) != ext_invViewKey(pB)) && (ext_invViewKey(pB) != ""), "inventory end: a view's name bands are its own")
+;a sparkle on an icon leaves the name bands as they were
+pG := Gdip_GraphicsFromImage(pC), pBr := Gdip_BrushCreateSolid(0xFFFFFFFF)
+Gdip_FillRectangle(pG, pBr, 40, 100, 20, 20)
+Gdip_DeleteBrush(pBr), Gdip_DeleteGraphics(pG)
+Check(ext_invViewKey(pB) = ext_invViewKey(pC), "inventory end: a sparkle on an icon changes nothing")
+for pX in [pA, pB, pC]
+	Gdip_DisposeImage(pX)
+;where each item stands in the list, from a whole read, and from a look
+ext_invIndex(["cog", "ticket", "sprinklerbuilder", "gumdrops", "coconut"])
+Check((ext_invIndex(, "Coconut") = 5) && (ext_invIndex(, "TropicalDrink") = 0), "inventory places: from a whole read")
+pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\inventory-shots\view_03.png")
+card := ext_invFindIn(pBM, "TropicalDrink", 1200)
+Gdip_DisposeImage(pBM)
+Check(IsObject(card) && (card.text = "x1092") && (ext_invIndex(, "TropicalDrink") = 20), "inventory look: Tropical Drink x1092, 20th in the list")
+
 ;A search that finds nothing says what it read, and how near it came
 missLog := A_ScriptDir "\..\settings\inventory_miss.txt"
 try FileDelete missLog

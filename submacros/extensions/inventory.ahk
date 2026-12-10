@@ -304,19 +304,37 @@ ext_invReadView(pBM) {
 
 ;The whole item menu, read from top to bottom: a Map from each name, as
 ;nm_OCR_Norm gives it, to {top, name, n, cap, text}; order lists the keys as
-;the menu does. 0 when the menu could not be opened. views is how many
-;captures it took. The menu is closed afterwards.
-;
-;Six notches, 600 px, a step: a card is 80 px and the list shows about 800,
-;so every card is seen whole at least once. The end is when a step leaves the
-;cards where they were. A list that stops moving part way looks the same: on
-;the test PC a read stopped after 56 of 107 items while someone used the
-;window. So at the end the list is moved back one notch, and if it does not
-;move then either, the read is given up (0) rather than returned short.
+;the menu does. 0 when the menu could not be read whole. views is how many
+;captures it took.
 ext_invScan(&order := 0, &views := 0) {
-	global windowX, windowY, windowWidth, windowHeight
-	local hwnd, offsetY, items := Map(), pBM, rows, r, k, key, prev := "", ended := 0, moved := 0, tops
+	local shots := 0, items
 	order := [], views := 0
+	if !ext_invCapture(&shots)
+		return 0
+	views := shots.Length
+	items := ext_invReadShots(shots, &order)
+	ext_invIndex(order)
+	return items
+}
+
+;The list captured from top to bottom, six notches (600 px) a step: a card
+;is 80 px and the list shows about 800, so every card is whole in one of
+;them. Nothing is read while the menu is open, so it stays open for a few
+;seconds: the user saw many seconds between steps when each view was read
+;before the next scroll (10 December, 85 to 218 s a menu on the test PC).
+;
+;The end is a step that leaves the cards as they were: their tops, and the
+;pixels of their name bands, which unlike the rest never move (the gaps
+;between cards show the world). A list that stops moving part way looks the
+;same - a read on the test PC stopped after 56 of 107 items while someone
+;used the window - so at the end the list is moved back one notch, and if it
+;does not move then either, the read is given up. shots receives the
+;bitmaps, for the caller to read and dispose of (ext_invReadShots). Returns
+;1, or 0 with nothing left to dispose of.
+ext_invCapture(&shots) {
+	global windowX, windowY, windowWidth, windowHeight
+	local hwnd, offsetY, pBM, key, prev := "", ended := 0, ok
+	shots := []
 	if !(hwnd := GetRobloxHWND())
 		return 0
 	ActivateRoblox()
@@ -326,51 +344,167 @@ ext_invScan(&order := 0, &views := 0) {
 		nm_OpenMenu()
 		return 0
 	}
-	GetRobloxClientPos(hwnd)
-	loop 100 {
-		SendEvent "{Click " windowX+30 " " windowY+offsetY+200 " 0}"
-		SendInput "{WheelUp}"
-		Sleep 20
-	}
-	Sleep 600
+	ext_invScroll(hwnd, offsetY, -100)
 	loop 40 {
-		pBM := nm_InventoryCapture(hwnd, offsetY)
-		rows := ext_invReadView(pBM)
-		Gdip_DisposeImage(pBM)
-		views++
-		key := ""
-		for r in rows {
-			key .= r.top ":" (A_Index = 1 ? r.name : "") "|"
-			if (((k := nm_OCR_Norm(r.name)) != "") && !items.Has(k))
-				items[k] := r, order.Push(k)
-		}
+		pBM := ext_invShot(hwnd, offsetY)
+		key := ext_invViewKey(pBM)
 		if (key = prev) {
+			Gdip_DisposeImage(pBM)
 			ended := 1
 			break
 		}
-		moved := moved || (prev != "")
-		prev := key
-		GetRobloxClientPos(hwnd)
-		SendEvent "{Click " windowX+30 " " windowY+offsetY+200 " 0}"
-		loop 6 {
-			SendInput "{WheelDown}"
-			Sleep 50
-		}
-		Sleep 600
+		shots.Push(pBM), prev := key
+		ext_invScroll(hwnd, offsetY, 6)
 	}
-	if (ended && moved) {
-		GetRobloxClientPos(hwnd)
-		SendEvent "{Click " windowX+30 " " windowY+offsetY+200 " 0}"
-		SendInput "{WheelUp}"
-		Sleep 600
-		pBM := nm_InventoryCapture(hwnd, offsetY), tops := "", key := ""
-		for k in ext_invCards(pBM)
-			tops .= k "|"
+	ok := ended
+	if (ended && (shots.Length > 1)) {
+		ext_invScroll(hwnd, offsetY, -1)
+		pBM := ext_invShot(hwnd, offsetY)
+		ok := (ext_invViewKey(pBM) != prev)
 		Gdip_DisposeImage(pBM)
-		for r in rows
-			key .= r.top "|"
-		ended := (tops != key)
 	}
 	nm_OpenMenu()
-	return ended ? items : 0
+	if !ok {
+		for pBM in shots
+			Gdip_DisposeImage(pBM)
+		shots := []
+	}
+	return ok
+}
+
+;Reads and disposes of the captures of ext_invCapture: a Map from each name
+;to its card, order listing the names as the menu does.
+ext_invReadShots(shots, &order := 0) {
+	local items := Map(), pBM, r, k
+	order := []
+	for pBM in shots {
+		for r in ext_invReadView(pBM)
+			if (((k := nm_OCR_Norm(r.name)) != "") && !items.Has(k))
+				items[k] := r, order.Push(k)
+		Gdip_DisposeImage(pBM)
+	}
+	return items
+}
+
+;How many of one item the menu shows, without reading the rest: its card as
+;ext_invReadView gives it, or 0 when the item is not in the menu or the menu
+;could not be read. The list is opened where the item was last seen (a whole
+;read or an earlier look leaves that), and only read from the top, a view at
+;a time and a name at a time, when it is not there. item is a name as
+;nm_InventorySearch takes it, e.g. "Coconut" or "TropicalDrink".
+ext_invFind(item) {
+	global windowX, windowY, windowWidth, windowHeight
+	local hwnd, offsetY, idx, pBM, card := 0, key, prev := "", at := 0, step := 0
+	if !(hwnd := GetRobloxHWND())
+		return 0
+	ActivateRoblox()
+	offsetY := GetYOffset(hwnd)
+	nm_OpenMenu("itemmenu")
+	if !nm_InventoryWaitReady(hwnd, offsetY) {
+		nm_OpenMenu()
+		return 0
+	}
+	ext_invScroll(hwnd, offsetY, -100)
+	;a card is 90 px and a notch 100: opened a notch above where it was, the
+	;card is in the top half of the first view even if one item came before it
+	if (idx := ext_invIndex(, item)) {
+		at := Max(0, idx * 90 // 100 - 1)
+		ext_invScroll(hwnd, offsetY, at)
+		pBM := ext_invShot(hwnd, offsetY)
+		card := ext_invFindIn(pBM, item, at * 100)
+		Gdip_DisposeImage(pBM)
+		if !card
+			ext_invScroll(hwnd, offsetY, -100)
+	}
+	while (!card && (step < 40)) {
+		pBM := ext_invShot(hwnd, offsetY)
+		key := ext_invViewKey(pBM)
+		if (key != prev)
+			card := ext_invFindIn(pBM, item, step * 600)
+		Gdip_DisposeImage(pBM)
+		if (card || (key = prev))
+			break
+		prev := key, step++
+		ext_invScroll(hwnd, offsetY, 6)
+	}
+	nm_OpenMenu()
+	return card
+}
+
+;The card of item in a capture scrolled down by offset px, its count read,
+;or 0. Its place in the list is kept for the next look.
+ext_invFindIn(pBM, item, offset) {
+	local top, name, target, c
+	for top in ext_invCards(pBM) {
+		name := ext_invName(pBM, top)
+		for target in nm_OCR_ItemNames(item)
+			if (nm_OCR_MatchDistance(target, nm_OCR_Norm(name)) <= nm_OCR_Allowed(StrLen(target))) {
+				c := ext_invCount(pBM, top)
+				ext_invIndex(, item, (offset + top - 53) // 90 + 1)
+				return {top: top, name: name, n: c.n, cap: c.cap, text: c.text}
+			}
+	}
+	return 0
+}
+
+;Where each item was last seen in the list, 1 for the first card (whose top
+;is 53 px down when the list is at its top). order, from a whole read, sets
+;them all; item and at set one; item alone asks, 0 for not known.
+ext_invIndex(order := 0, item := "", at := 0) {
+	static seen := Map()
+	local k
+	if IsObject(order) {
+		seen := Map()
+		for k in order
+			seen[k] := A_Index
+	}
+	if (item = "")
+		return 0
+	k := nm_OCR_Norm(item)
+	if at
+		seen[k] := at
+	return seen.Has(k) ? seen[k] : 0
+}
+
+;The list column, 306 px wide from 150 px below the GUI offset, as
+;nm_InventorySearch has it.
+ext_invShot(hwnd, offsetY) {
+	global windowX, windowY, windowWidth, windowHeight
+	GetRobloxClientPos(hwnd)
+	return Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|306|" Max(40, windowHeight-offsetY-150))
+}
+
+;notches down the list, or up when negative. The pointer has to be over the
+;list for the wheel to move it, and away from it afterwards, or the card
+;under it shows its description where its name should be. 300 ms is left
+;for the list to settle: the captures of 10 December, taken 600 ms after,
+;were all exactly a multiple of 100 px down.
+ext_invScroll(hwnd, offsetY, notches) {
+	global windowX, windowY, windowWidth, windowHeight
+	GetRobloxClientPos(hwnd)
+	SendEvent "{Click " windowX+30 " " windowY+offsetY+200 " 0}"
+	;50 ms a notch, as the searches have always done, moved the list exactly;
+	;the run to the top only has to get there
+	loop Abs(notches) {
+		SendInput (notches > 0) ? "{WheelDown}" : "{WheelUp}"
+		Sleep (Abs(notches) > 10) ? 20 : 50
+	}
+	MouseMove windowX+350, windowY+offsetY+200, 0
+	Sleep 300
+}
+
+;What a capture shows, to tell when the list has stopped: each whole card's
+;top, and a checksum of its name band, row by row so that none of the icon
+;beside it, which can sparkle, gets in.
+ext_invViewKey(pBM) {
+	local key := "", top, stride := 0, scan := 0, data := 0, w := Gdip_GetImageWidth(pBM), crc
+	for top in ext_invCards(pBM) {
+		Gdip_LockBits(pBM, 96, top, w - 96, 32, &stride, &scan, &data, 1)
+		crc := 0
+		loop 32
+			crc := DllCall("ntdll\RtlComputeCrc32", "UInt", crc, "Ptr", scan + (A_Index - 1) * stride, "UInt", (w - 96) * 4, "UInt")
+		Gdip_UnlockBits(pBM, &data)
+		key .= top ":" crc "|"
+	}
+	return key
 }

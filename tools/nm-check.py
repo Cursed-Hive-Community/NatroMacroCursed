@@ -43,7 +43,8 @@ OWNED = (["submacros/natro_macro.ahk",
           "submacros/FleetBench.ahk", "submacros/FleetUiDump.ahk",
           "submacros/PassiveSelfTest.ahk", "submacros/background.ahk",
           "submacros/NoticeSelfTest.ahk", "submacros/GuidReadSelfTest.ahk",
-          "submacros/FleetMacroStub.ahk", "submacros/FleetElectionTest.ahk"]
+          "submacros/FleetMacroStub.ahk", "submacros/FleetElectionTest.ahk",
+          "tools/InventoryRead.ahk"]
          + sorted(glob.glob("submacros/extensions/*.ahk")))
 
 FUNC = re.compile(r"^(\w+)\([^)]*\)\s*\{", re.M)
