@@ -31,6 +31,24 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "nowUnix.ahk"
 #Include "ErrorHandling.ahk"
 #Include "HashFile.ahk"
+#Include "Socket.ahk"
+#Include "FleetProtocol.ahk"
+#Include "FleetSeal.ahk"
+#Include "FleetRoster.ahk"
+#Include "FleetServers.ahk"
+#Include "FleetHop.ahk"
+;extension modules - features this fork adds on top of stock Natro, kept in
+;their own files so they stay legible against an upstream diff
+#Include "%A_ScriptDir%\extensions\boostlease.ahk"
+#Include "%A_ScriptDir%\extensions\interrupts.ahk"
+#Include "%A_ScriptDir%\extensions\blender.ahk"
+#Include "%A_ScriptDir%\extensions\notices.ahk"
+#Include "%A_ScriptDir%\extensions\amulet.ahk"
+#Include "%A_ScriptDir%\extensions\update.ahk"
+#Include "%A_ScriptDir%\extensions\hotbar.ahk"
+#Include "%A_ScriptDir%\extensions\paperbar.ahk"
+#Include "%A_ScriptDir%\extensions\goals.ahk"
+#Include "%A_ScriptDir%\extensions\fleet.ahk"
 
 #Warn VarUnset, Off
 
@@ -106,7 +124,8 @@ OnMessage(0x5553, nm_setGlobalStr, 255)
 OnMessage(0x5555, nm_backgroundEvent, 255)
 OnMessage(0x5556, nm_sendHeartbeat)
 OnMessage(0x5557, nm_ForceReconnect)
-OnMessage(0x5558, nm_AmuletPrompt)
+; ?keep and ?replace from Discord, carried out at once - see extensions\amulet.ahk
+OnMessage(0x5558, ext_amuletAsked)
 OnMessage(0x5559, nm_FindItem)
 OnMessage(0x5560, nm_copyDebugLog)
 OnMessage(0x0020, nm_WM_SETCURSOR)
@@ -182,7 +201,7 @@ nm_importPatterns()
 	if FileExist("settings\imported\patterns.ahk")
 		file := FileOpen("settings\imported\patterns.ahk", "r"), imported := file.Read(), file.Close()
 	else
-		imported := "", hashDefaults()
+		imported := ""
 
 	if FileExist("settings\imported\patternHashes.ahk")
 		getHashes()
@@ -696,7 +715,26 @@ nm_importConfig()
 		, "LastBlenderRot", 1
 		, "BlenderCount1", 0
 		, "BlenderCount2", 0
-		, "BlenderCount3", 0)
+		, "BlenderCount3", 0
+		, "BlenderClaim", 0
+		, "BlenderWait1", 0
+		, "BlenderWait2", 0
+		, "BlenderWait3", 0
+		, "BlenderNext1", 0
+		, "BlenderNext2", 0
+		, "BlenderNext3", 0
+		, "BlenderMode", 1
+		, "BlenderAutoAmount", 0)
+	config["Goals"] := Map("GoalPreset", "None"
+		, "GoalItem1", "None"
+		, "GoalItem2", "None"
+		, "GoalItem3", "None"
+		, "GoalItem4", "None"
+		, "GoalTarget1", 0
+		, "GoalTarget2", 0
+		, "GoalTarget3", 0
+		, "GoalTarget4", 0
+		, "LastGoalsReport", 0)
 
 	config["Boost"] := Map("FieldBoostStacks", 0
 		, "FieldBooster1", "None"
@@ -731,6 +769,10 @@ nm_importConfig()
 		, "LastWhirligig", 1
 		, "LastEnzymes", 1
 		, "LastGlitter", 1
+		, "LastBlueBoostUse", 1
+		, "PreGlitterStart", 0
+		, "BoostChaseField", "None"
+		, "BoostChaseStart", 0
 		, "LastMicroConverter", 1
 		, "LastGuid", 1
 		, "AutoFieldBoostActive", 0
@@ -902,6 +944,11 @@ nm_importConfig()
 		, "CoconutPaperCycle", 0
 		, "CoconutPaperDebugShots", 0
 		, "CoconutPaperCheckInterrupt", 1
+		, "CoconutPaperSip", 0
+		, "CoconutPaperSipMondo", 0
+		, "CoconutPaperSipClock", 0
+		, "CoconutPaperSipBugrun", 0
+		, "CoconutPaperSipCollect", 0
 		, "CoconutPaperFirstCheck", 40
 		, "CoconutPaperPredicted", ""
 		, "DandelionFieldCheck", 1
@@ -920,6 +967,54 @@ nm_importConfig()
 		, "TimerX", 150
 		, "TimerY", 150
 		, "TimersOpen", 0)
+
+	config["Extensions"] := Map("PFieldBoosted", 0
+		, "EnzymesBoostedOnly", 0
+		, "BlueBoosterInterruptCheck", 0
+		, "PreGlitterCheck", 0
+		, "StickerStackInterruptCheck", 0
+		, "MondoInterruptCheck", 0
+		, "GuidDataShots", 0)
+
+	config["Fleet"] := Map("FleetCheck", 0
+		, "FleetRow", 0
+		, "FleetHostRow", 1
+		, "FleetPort", 47600
+		, "FleetSecret", ""
+		;which fleet this macro belongs to, and so which folder under
+		;settings\fleet\ its roster and servers live in. Handed over during
+		;binding - see fleet_NewId. Empty until the macro joins or creates one,
+		;and filled in from the secret for a fleet that predates folders.
+		, "FleetId", ""
+		;where this macro was set up: the machine and the folder. A folder copied
+		;with its settings carries the row and the secret too, and this is what
+		;tells the copy it is one - see fleet_Home
+		, "FleetHome", ""
+		, "FleetTerm", 0
+		, "FleetMandate", 0
+		, "FleetAddress", ""
+		, "FleetGraceSecs", 45
+		;legacy: the two links that used to be typed on every machine. They are
+		;kept only so the first open of the servers window can carry whatever
+		;was in them into fleet_roster_servers.ini - see ext_fleetSeedServers.
+		, "FleetServerMain", ""
+		, "FleetServerReserve", ""
+		;the server link this account last joined - see ext_fleetServerNow
+		, "FleetServerNow", ""
+		;the server link the fleet last sent this account to - see ext_fleetReconnectLink
+		, "FleetServerAssigned", ""
+		, "FleetCapacity", 6
+		;which of the main's gathering trips the residents are dragged along
+		;on - see ext_fleetFollowReport. Its own field and the boosted field
+		;are worth moving the hive for; a quest or a planter trip is the main's
+		;own errand and following it costs travel time for nothing.
+		, "FleetFollowOwn", 1
+		, "FleetFollowBoost", 1
+		, "FleetFollowQuest", 0
+		, "FleetFollowPlanter", 0
+		;the field this macro last told the fleet it was farming, so a main that
+		;restarts can say it again the moment it reconnects - see ext_fleetStart
+		, "FleetLastField", "")
 
 	local k, v, i, j
 	for k,v in config ; load the default values as globals, will be overwritten if a new value exists when reading
@@ -2584,6 +2679,9 @@ nm_GitSyncGUI(*)
 	global
 	local UpdateCtrl
 
+	if ext_updateByZip()
+		return ext_updateButton()
+
 	GitSyncClose(*){
 		if (IsSet(GitSyncGui) && IsObject(GitSyncGui))
 			GitSyncGui.Destroy(), GitSyncGui := ""
@@ -2686,12 +2784,21 @@ MainGui.Add("Button", "x5 y260 w65 h20 -Wrap Disabled vStartButton", " Start (" 
 MainGui.Add("Button", "x75 y260 w65 h20 -Wrap Disabled vPauseButton", " Pause (" PauseHotkey ")").OnEvent("Click", nm_PauseButton)
 MainGui.Add("Button", "x145 y260 w65 h20 -Wrap Disabled vStopButton", " Stop (" StopHotkey ")").OnEvent("Click", nm_StopButton)
 MainGui.Add("Button", "x215 y260 w60 h20 -Wrap vGitSyncButton", "Git Sync").OnEvent("Click", nm_GitSyncGUI)
-for k,v in ["PMondoGuid","PMondoGuidComplete","PFieldBoosted","PFieldGuidExtend","PFieldGuidExtendMins","PFieldBoostExtend","PPopStarExtend"]
+; a folder git does not update is updated from GitHub without it - see extensions\update.ahk
+if ext_updateByZip()
+	MainGui["GitSyncButton"].Text := "Update"
+for k,v in ["PMondoGuid","PMondoGuidComplete","PFieldGuidExtend","PFieldGuidExtendMins","PFieldBoostExtend","PPopStarExtend"]
 	%v%:=0
+;a lease gets one renewal, and the flag that says so resets with the lease
+ext_boostLeaseRenewed := 0
+;sticker stack backoffs are deliberately not persisted - fifteen seconds and
+;one minute mean nothing across a restart
+ext_stickerStackFailedAt := 0, ext_stickerStackUsedAt := 0
+#Include "%A_ScriptDir%\extensions\fleetstate.ahk"
 #include "*i %A_ScriptDir%\..\settings\personal.ahk"
 
 ; add tabs
-TabArr := ["Gather","Collect/Kill","Boost","Quests","Planters","Status","Settings","Misc","Credits"], (BuffDetectReset = 1) && TabArr.Push("Advanced")
+TabArr := ["Gather","Collect/Kill","Boost","Quests","Planters","Extensions","Status","Settings","Misc","Credits"], (BuffDetectReset = 1) && TabArr.Push("Advanced")
 (TabCtrl := MainGui.Add("Tab", "x0 y-1 w500 h240 -Wrap", TabArr)).OnEvent("Change", (*) => TabCtrl.Focus())
 SendMessage 0x1331, 0, 20, , TabCtrl ; set minimum tab width
 ; check for update
@@ -2918,6 +3025,49 @@ MainGui.Add("Button", "x340 y184 w150 h20 vReportBugButton Disabled", "Report Bu
 MainGui.Add("Button", "x340 y206 w150 h20 vMakeSuggestionButton Disabled", "Make Suggestions").OnEvent("Click", nm_MakeSuggestionButton)
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 
+;EXTENSIONS TAB
+;------------------------
+;Everything this fork adds on top of stock Natro gathers here rather than
+;being scattered through the tabs it touches. Two reasons: the settings are
+;findable, and an upstream Natro diff stays readable because almost none of
+;it lands in the tabs upstream owns.
+TabCtrl.UseTab("Extensions")
+MainGui.SetFont("w700")
+MainGui.Add("GroupBox", "x10 y25 w235 h93", "Boost")
+MainGui.Add("GroupBox", "x255 y25 w235 h93", "Interrupts")
+MainGui.Add("GroupBox", "x10 y125 w480 h72", "Fleet")
+MainGui.Add("GroupBox", "x10 y200 w480 h33", "Testing")
+MainGui.SetFont("s8 cDefault Norm", "Tahoma")
+(GuiCtrl := MainGui.Add("CheckBox", "x20 y45 w150 h18 vPFieldBoosted Checked" PFieldBoosted
+	, "Glitter Extend")).Section := "Extensions", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x172 y45 w14 h16", "?").OnEvent("Click", ext_GlitterExtendHelp)
+(GuiCtrl := MainGui.Add("CheckBox", "x20 y68 w170 h18 vEnzymesBoostedOnly Checked" EnzymesBoostedOnly
+	, "Boosted Enzyme Only")).Section := "Extensions", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x192 y68 w14 h16", "?").OnEvent("Click", ext_EnzymesBoostedOnlyHelp)
+(GuiCtrl := MainGui.Add("CheckBox", "x20 y91 w100 h18 vPreGlitterCheck Checked" PreGlitterCheck
+	, "Pre-Glitter")).Section := "Extensions", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x122 y91 w14 h16", "?").OnEvent("Click", ext_PreGlitterHelp)
+(GuiCtrl := MainGui.Add("CheckBox", "x265 y45 w160 h18 vBlueBoosterInterruptCheck Checked" BlueBoosterInterruptCheck
+	, "Blue Booster")).Section := "Extensions", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x427 y45 w14 h16", "?").OnEvent("Click", ext_BlueBoosterHelp)
+(GuiCtrl := MainGui.Add("CheckBox", "x265 y68 w160 h18 vStickerStackInterruptCheck Checked" StickerStackInterruptCheck
+	, "Sticker Stack")).Section := "Extensions", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x427 y68 w14 h16", "?").OnEvent("Click", ext_StickerStackHelp)
+(GuiCtrl := MainGui.Add("CheckBox", "x265 y91 w160 h18 vMondoInterruptCheck Checked" MondoInterruptCheck
+	, "Mondo")).Section := "Extensions", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x427 y91 w14 h16", "?").OnEvent("Click", ext_MondoInterruptHelp)
+;Two live lines on the main window, so the ordinary case is to open nothing
+;at all. The panel is for when these say there is something to look at.
+MainGui.Add("Text", "x20 y142 w350 vFleetStripSeats +BackgroundTrans", "")
+MainGui.Add("Text", "x20 y158 w350 vFleetStripNext +BackgroundTrans", "")
+(GuiCtrl := MainGui.Add("CheckBox", "x20 y177 w180 h18 vFleetCheck Checked" FleetCheck
+	, "Talk to the other macros")).Section := "Fleet", GuiCtrl.OnEvent("Click", ext_FleetCheckClick)
+MainGui.Add("Button", "x202 y177 w14 h16", "?").OnEvent("Click", ext_FleetHelp)
+MainGui.Add("Button", "x380 y174 w100 h22", "Fleet panel").OnEvent("Click", ext_FleetGUI)
+(GuiCtrl := MainGui.Add("CheckBox", "x20 y213 w330 h18 cRed vGuidDataShots Checked" GuidDataShots
+	, "Send Guiding Star screenshots to Discord (DataModelScreen)")).Section := "Extensions", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x352 y213 w14 h16", "?").OnEvent("Click", ext_GuidDataShotsHelp)
+
 ; STATUS TAB
 ; ------------------------
 TabCtrl.UseTab("Status")
@@ -3059,8 +3209,9 @@ SetLoadingProgress(30)
 ;------------------------
 TabCtrl.UseTab("Collect/Kill")
 ;sub-tabs
-MainGui.Add("Button", "x4 y21 w246 h18 vCollectSubTab Disabled", "Collect").OnEvent("Click", nm_CollectKillButton)
-MainGui.Add("Button", "x250 y21 w246 h18 vKillSubTab", "Kill").OnEvent("Click", nm_CollectKillButton)
+MainGui.Add("Button", "x4 y21 w164 h18 vCollectSubTab Disabled", "Collect").OnEvent("Click", nm_CollectKillButton)
+MainGui.Add("Button", "x168 y21 w164 h18 vKillSubTab", "Kill").OnEvent("Click", nm_CollectKillButton)
+MainGui.Add("Button", "x332 y21 w164 h18 vBlenderSubTab", "Blender").OnEvent("Click", nm_CollectKillButton)
 ;collect
 MainGui.SetFont("w700")
 MainGui.Add("GroupBox", "x5 y42 w125 h124 vCollectGroupBox", "Collect")
@@ -3134,14 +3285,14 @@ else
 , Map("accept", "application/vnd.github.v3.raw", "X-GitHub-Api-Version", "2022-11-28"))
 ;Blender
 MainGui.SetFont("w700")
-MainGui.Add("GroupBox", "x305 y42 w190 h105 vBlenderGroupBox", "Blender")
+MainGui.Add("GroupBox", "x305 y42 w190 h105 vBlenderGroupBox Hidden", "Blender")
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 loop 3 {
 	xCoords := 256 + (62 * A_index)
 	MainGui.Add("Button", "x" xCoords " y124 w40 h15 vBlenderAdd" A_index " Disabled", (BlenderItem%A_index% = "None") ? "Add" : "Clear").OnEvent("Click", nm_setBlenderData)
 	MainGui.Add("Picture", "x" xCoords " y78 h40 w40 vBlenderItem" A_index "Picture +BackgroundTrans +0xE"
 		, (BlenderItem%A_index% = "None") ? "" : hBitmapsSB[BlenderItem%A_index%] ? ("HBITMAP:*" hBitmapsSB[BlenderItem%A_index%]) : "")
-	MainGui.Add("Text", "x" (247 + (62 * A_index)) " y58 w60 +Center vBlenderData" A_index, "(" BlenderAmount%A_Index% ") [" ((BlenderIndex%A_index% = "Infinite") ? "∞" : BlenderIndex%A_index%) "]")
+	MainGui.Add("Text", "x" (247 + (62 * A_index)) " y58 w60 +Center vBlenderData" A_index, ext_blenderLabel(BlenderAmount%A_Index%, BlenderIndex%A_index%, BlenderWait%A_index%))
 }
 BlenderAdd := 0 ;setup BlenderAdd for later use in the GUI
 
@@ -3149,9 +3300,12 @@ MainGui.Add("Text", "x431 y125 w41 h16 +Center +0x200 vBlenderAmountNum Hidden")
 MainGui.Add("UpDown", "vBlenderAmount Range1-999 Hidden", 1)
 MainGui.Add("Text", "x435 y106 vBlenderAmountText Hidden", "Amount")
 MainGui.Add("Text", "x435 y50 h13 vBlenderRepeatText Hidden", "Repeat")
-MainGui.SetFont("w700 underline")
-MainGui.Add("Text", "x332 y58 w80 vblendertitle1 Hidden", "Add Item")
-MainGui.SetFont("s8 cDefault Norm", "Tahoma")
+;where the "Add Item" title stood: minutes between two attempts of the slot,
+;0 for none
+MainGui.Add("Text", "x309 y58 vBlenderWaitText Hidden", "Every")
+MainGui.Add("Text", "x340 y55 w41 h16 +Center +0x200 vBlenderWaitNum Hidden")
+MainGui.Add("UpDown", "vBlenderWait Range0-999 Hidden", 0)
+MainGui.Add("Text", "x384 y58 vBlenderWaitUnit Hidden", "min")
 MainGui.Add("Text", "x307 y74 w103 h1 vblenderline1 Hidden 0x7")
 MainGui.Add("Text", "x409 y49 w1 h97 vblenderline2 Hidden 0x7")
 MainGui.Add("Text", "x410 y64 w83 h1 vblenderline3 Hidden 0x7")
@@ -3165,6 +3319,45 @@ MainGui.Add("Button", "x312 y95 w18 h18 vBlenderLeft Hidden", "<").OnEvent("Clic
 MainGui.Add("Button", "x385 y95 w18 h18 vBlenderRight Hidden", ">").OnEvent("Click", ba_AddBlenderItemButton)
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.Add("Button", "x318 y125 w80 h16 +Center vBlenderAddSlot Hidden").OnEvent("Click", ba_AddBlenderItem)
+;The Blender sub-tab (asked for on 9 December): the mode, None, Basic or Auto,
+;as the Planters tab has its own; the goals Auto crafts toward and whose
+;progress is shown here and sent to Discord once a day; Natro's three slots on
+;the right, for Basic. Everything is hidden until the sub-tab is chosen
+;(ba_blenderTabShow).
+MainGui.SetFont("w700")
+MainGui.Add("GroupBox", "x5 y42 w295 h50 vBlenderModeGroupBox Hidden", "Blender Mode")
+MainGui.Add("GroupBox", "x5 y95 w295 h141 vGoalsGroupBox Hidden", "Goals")
+MainGui.SetFont("s8 cDefault Norm", "Tahoma")
+MainGui.Add("Slider", "x10 y56 w124 h19 vBlenderMode Range0-2 AltSubmit Thick16 TickInterval1 Page1 Hidden Disabled", BlenderMode).OnEvent("Change", ba_blenderModeChange)
+MainGui.Add("Text", "x12 y74 h14 cRed +BackgroundTrans vBlenderModeNone Hidden", "None")
+MainGui.Add("Text", "x57 y74 h14 c0xFF9200 +BackgroundTrans vBlenderModeBasic Hidden", "Basic")
+MainGui.Add("Text", "x107 y74 h14 cGreen +BackgroundTrans vBlenderModeAuto Hidden", "Auto")
+MainGui.Add("Text", "x140 y54 w155 h34 c808080 +BackgroundTrans vBlenderModeText Hidden", ba_blenderModeText(BlenderMode))
+MainGui.Add("Text", "x312 y60 w176 h80 +BackgroundTrans vBlenderAutoText Hidden", "")
+MainGui.Add("Text", "x12 y113 +BackgroundTrans vGoalPresetText Hidden", "Preset:")
+(GuiCtrl := MainGui.Add("DropDownList", "x52 y109 w110 vGoalPreset Hidden Disabled", ext_goalsPresetNames())).Section := "Goals"
+try GuiCtrl.Text := GoalPreset
+GuiCtrl.OnEvent("Change", nm_saveConfig)
+MainGui.Add("Button", "x166 y109 w50 h21 vGoalApply Hidden Disabled", "Apply").OnEvent("Click", ba_goalsApplyPreset)
+MainGui.Add("Text", "x12 y134 +BackgroundTrans vGoalHeadItem Hidden", "Item")
+MainGui.Add("Text", "x114 y134 +BackgroundTrans vGoalHeadTarget Hidden", "Target")
+MainGui.Add("Text", "x166 y134 +BackgroundTrans vGoalHeadNow Hidden", "Now")
+MainGui.Add("Text", "x214 y134 +BackgroundTrans vGoalHeadDate Hidden", "Done by")
+loop 4 {
+	y := 148 + 21*(A_Index-1)
+	GuiCtrl := MainGui.Add("DropDownList", "x10 y" y " w100 vGoalItem" A_Index " Hidden Disabled", ["None"])
+	for item in ext_goalsItems()
+		GuiCtrl.Add([ext_goalsName(item)])
+	try GuiCtrl.Text := ext_goalsName(ext_goalsItemOf(GoalItem%A_Index%))
+	catch
+		GuiCtrl.Text := "None"
+	GuiCtrl.OnEvent("Change", ba_goalItemChange)
+	(GuiCtrl := MainGui.Add("Edit", "x114 y" y " w46 h20 Number Limit5 vGoalTarget" A_Index " Hidden Disabled", GoalTarget%A_Index%)).Section := "Goals"
+	GuiCtrl.OnEvent("Change", ba_goalTargetChange)
+	MainGui.Add("Text", "x166 y" (y+3) " w44 +BackgroundTrans vGoalNow" A_Index " Hidden", "")
+	MainGui.Add("Text", "x214 y" (y+3) " w82 +BackgroundTrans vGoalDate" A_Index " Hidden", "")
+}
+ba_goalsShow()
 
 ;KILL
 ;bugrun
@@ -3645,6 +3838,17 @@ if (BuffDetectReset = 1)
 SetCursor(0)
 SetLoadingProgress(100)
 
+;join the fleet, if this macro belongs to one. It happens here rather than at
+;Start, because the panel is worth watching while the macro sits idle - and a
+;macro that is paused is still a seat in the server.
+ext_fleetStart()
+;a newer version is looked for once the window is up, without holding it up
+SetTimer ext_updateAtStart, -5000
+;beside upstream's own exit handler rather than inside it: OnExit takes more
+;than one, and GetOut is not ours to edit
+OnExit(ext_fleetOnExit)
+SetTimer ext_fleetTabStatus, 2000
+
 ;unlock tabs
 nm_LockTabs(0)
 nm_setStatus("Startup", "UI")
@@ -3894,6 +4098,7 @@ nm_TabGatherUnLock(){
 }
 nm_TabCollectLock(){
 	global
+	ba_blenderTabLock(0)
 	;collect
 	MainGui["BlenderAddSlot"].Enabled := 0
 	MainGui["BlenderAdd1"].Enabled := 0
@@ -3904,6 +4109,7 @@ nm_TabCollectLock(){
 	MainGui["BlenderIndexOption"].Enabled := 0
 	MainGui["BlenderLeft"].Enabled := 0
 	MainGui["BlenderRight"].Enabled := 0
+	MainGui["BlenderWait"].Enabled := 0
 	MainGui["ClockCheck"].Enabled := 0
 	MainGui["MondoBuffCheck"].Enabled := 0
 	MainGui["MondoSecs"].Enabled := 0
@@ -3984,6 +4190,7 @@ nm_TabCollectLock(){
 }
 nm_TabCollectUnLock(){
 	global
+	ba_blenderTabLock(1)
 	;collect
 	MainGui["BlenderAddSlot"].Enabled := 1
 	MainGui["BlenderAdd1"].Enabled := 1
@@ -3994,6 +4201,7 @@ nm_TabCollectUnLock(){
 	MainGui["BlenderIndex"].Enabled := 1
 	MainGui["BlenderLeft"].Enabled := 1
 	MainGui["BlenderRight"].Enabled := 1
+	MainGui["BlenderWait"].Enabled := 1
 	MainGui["ClockCheck"].Enabled := 1
 	MainGui["MondoBuffCheck"].Enabled := 1
 	MainGui["MondoSecs"].Enabled := 1
@@ -4491,6 +4699,159 @@ nm_TabMiscUnLock(){
 	MainGui["AutoMutatorButton"].Enabled := 1
 }
 
+;What Glitter Extend does, in the words of someone who has to decide whether
+;to tick it.
+ext_GlitterExtendHelp(*){
+	MsgBox
+	(
+	"A field boost lasts 15 minutes. Glitter grants 15 minutes of its own.
+
+	Pressed in the closing seconds of a boost, glitter carries it straight on
+	into a second quarter of an hour, so one booster covers 30 minutes of
+	gathering instead of 15. Pressed any earlier it overlaps the boost already
+	running and throws the overlap away.
+
+	The macro waits for the last 30 seconds while it is gathering, and for the
+	last minute when it is about to leave and convert - a trip it would not
+	finish before the boost ran out otherwise.
+
+	Needs a glitter hotbar key set in the Boost tab."
+	), "Glitter Extend", 0x40040
+}
+;Why anyone would want enzymes held back.
+ext_EnzymesBoostedOnlyHelp(*){
+	MsgBox
+	(
+	"Enzymes multiply what a convert is worth, so one spent during a field
+	boost is worth several spent outside one. Ticked, the macro keeps them
+	for boosted converts; unticked, it uses one whenever the ten minute
+	cooldown is up.
+
+	This used to follow Glitter Extend, which is now a separate setting - so
+	turning one on no longer quietly changes the other."
+	), "Boosted Enzyme Only", 0x40040
+}
+;Why this is worth interrupting a trip for.
+ext_BlueBoosterHelp(*){
+	MsgBox
+	(
+	"The blue field booster comes off cooldown every 45 minutes. Natro only
+	looks between gathering trips, so one that came ready early in a trip
+	sits unused until the trip ends - often most of an hour wasted.
+
+	Ticked, the macro breaks off and walks to the booster 40 seconds before
+	the cooldown is up, which is roughly how long the walk takes, so it
+	arrives as the booster becomes available rather than waiting there.
+
+	The boost it presses starts a fresh Glitter Extend lease."
+	), "Blue Booster Interrupt", 0x40040
+}
+;What Pre-Glitter buys, and what it costs.
+ext_PreGlitterHelp(*){
+	MsgBox
+	(
+	"The blue booster is worth more than glitter, so the macro will not spend
+	glitter while one is nearly due - and the last ten minutes of every 45
+	minute cooldown are spent in an unboosted field.
+
+	Glitter lasts 15 minutes. Pressed when the booster is 10 to 11 minutes
+	away, it covers that wait and runs out shortly after the booster is
+	pressed, so almost none of it overlaps.
+
+	Pine Tree only. While a pre-glitter is running the macro still collects,
+	does quests and tends planters: shutting all of that out for 15 minutes
+	would cost more than the boost is worth.
+
+	Needs Blue Booster Interrupt on, which is what tracks the cooldown."
+	), "Pre-Glitter", 0x40040
+}
+;Why a stack is worth leaving a field for.
+ext_StickerStackHelp(*){
+	MsgBox
+	(
+	"A sticker stack is worth whatever gets converted underneath it, and it
+	runs on a timer. Natro places one only between gathering trips, so a
+	stack that came due early in a trip is spent on far less honey than it
+	could have been.
+
+	Ticked, the macro breaks off as soon as the timer is up, places the
+	stack, and returns to the hive to convert under it.
+
+	Needs Sticker Stack itself enabled in the Boost tab, which is where the
+	timer, the item and the skins are set."
+	), "Sticker Stack Interrupt", 0x40040
+}
+;What leaving at :59 buys.
+ext_GuidDataShotsHelp(*){
+	MsgBox
+	(
+	"Collects pictures for the Guiding Star reader, to be removed once there
+	are enough.
+
+	Ticked, when the 'Guiding Star on the ...' notice appears on this
+	account's screen, the Roblox window is sent to Discord at once and ten
+	more times during the star's five minute cooldown, at random moments.
+	Each message reads DataModelScreen, so they are easy to find.
+
+	Nothing is typed in the Roblox chat: this is not Announce Guiding Star.
+
+	Needs the Discord screenshots switched on in the Status tab. Takes
+	effect the next time the macro is started. The pictures are also kept
+	in settings\passive_debug_00.png to 49, overwritten in turn."
+	), "Guiding Star screenshots", 0x40000
+}
+ext_MondoInterruptHelp(*){
+	MsgBox
+	(
+	"Mondo Chick spawns at the top of the hour at Mountain Top, and its buff
+	is worth more than the few minutes of gathering the trip costs.
+
+	Natro only goes once the hour has already turned, only while unboosted,
+	and only when it next looks between trips - so it often arrives to find
+	the spawn gone, or does not go at all.
+
+	Ticked, the macro leaves at :59 so it is standing there as the chick
+	appears, and renews the field boost before going rather than skipping
+	the trip to protect it. Arriving up to :14 still counts, for the times
+	it was mid-pattern with a full backpack when the hour turned.
+
+	Needs Mondo set to Buff in the Collect tab. Killing Mondo is a different
+	job and Natro already handles it."
+	), "Mondo Interrupt", 0x40040
+}
+;What joining a fleet buys, for someone deciding whether to tick it.
+ext_FleetHelp(*){
+	MsgBox
+	(
+	"Several macros, one plan.
+
+	Each macro reports what it sees - which field it is on, which server it
+	is in - to a coordinator, and receives the fleet's picture back. On its
+	own that is only a shared view; it is what later lets alts be scheduled
+	around each other.
+
+	One macro hosts the coordinator. If it goes down another takes over and
+	hands the job back when it returns, so no single macro can stop the
+	rest - and a macro that loses the fleet entirely simply carries on
+	farming alone.
+
+	Fuzzy and tad accounts also follow the main into the field it farms,
+	since the field they stand in is the one they improve. A guid and an
+	atk do not - they have their own work at their own times. An atk's is
+	to be standing on the Mondo spawn as the hour turns, which the main
+	comes to as well.
+
+	Open the Fleet panel, then Settings, to set a macro up. Nothing has to
+	be typed on two machines: the host opens its door, the macro walks in,
+	and the row number and the shared word are handed over.
+
+	The Advanced tab has a Fleet Test Bench: a fleet you drive by hand. It
+	stands in for the other macros, and can coordinate them too, so a
+	feature can be tried without setting every account up first. It has its
+	own port and its own files, and what it serves is marked so it can
+	never replace a real fleet's own."
+	), "Fleet", 0x40040
+}
 ;update config
 nm_saveConfig(GuiCtrl, *){
 	global
@@ -5111,7 +5472,7 @@ nm_WebhookEasterEgg(){
 ; ------------------------
 nm_CollectKillButton(GuiCtrl, *){
 	global
-	static CollectControls := ["CollectGroupBox","DispensersGroupBox","BeesmasGroupBox","BlenderGroupBox","BeesmasFailImage","BeesmasImage"
+	static CollectControls := ["CollectGroupBox","DispensersGroupBox","BeesmasGroupBox","BeesmasFailImage","BeesmasImage"
 		,"ClockCheck","MondoBuffCheck","MondoAction","AntPassCheck","AntPassPointText","AntPassBuyCheck","AntPassAction","RoboPassCheck","HoneystormCheck"
 		,"HoneyDisCheck","TreatDisCheck","BlueberryDisCheck","StrawberryDisCheck","CoconutDisCheck","RoyalJellyDisCheck","GlueDisCheck"
 		,"MALeft","MARight","APALeft","APARight"
@@ -5126,23 +5487,20 @@ nm_CollectKillButton(GuiCtrl, *){
 		,"BabyLovePicture1","BabyLovePicture2","KingBeetleAmuletMode","ShellAmuletMode","KingBeetleAmuPicture","ShellAmuPicture","KingBeetleAmuletModeText","ShellAmuletModeText"
 		,"ChickLevelTextLabel","ChickLevelText","ChickLevel","SnailHPText","SnailHealthEdit","SnailHealthText","ChickHPText","ChickHealthEdit","ChickHealthText","SnailTimeText","SnailTimeUpDown","ChickTimeText","ChickTimeUpDown"
 		,"BossConfigHelp","TextLineBosses1","TextLineBosses2","TextLineBosses3","TextBosses1","TextBosses2","TextBosses3"]
-	, BlenderMain := ["BlenderItem1Picture", "BlenderItem2Picture", "BlenderItem3Picture", "BlenderAdd1", "BlenderAdd2", "BlenderAdd3", "BlenderData1", "BlenderData2", "BlenderData3"]
-	, BlenderSide := ["BlenderAmount", "BlenderAmountNum", "BlenderAmountText"
-		, "BlenderRepeatText", "BlenderIndex", "BlenderIndexNum"
-		, "BlenderItem", "BlenderLeft", "BlenderRight", "BlenderAddSlot", "BlenderIndexOption"
-		, "blenderline1", "blenderline2", "blenderline3", "blenderline4", "blendertitle1"]
 	, MondoKillControls := ["MondoLootText", "MondoLootDirection", "MLDLeft", "MLDRight"]
 	, MondoBuffControls := ["MondoSecs", "MondoSecsText"]
 
-	local p, i, c, k, v, arr
+	local t, i, c, k, v
 
-	p := (GuiCtrl.Name = "KillSubTab")
-	MainGui["CollectSubTab"].Enabled := p
-	MainGui["KillSubTab"].Enabled := !p
+	;1 Collect, 2 Kill, 3 Blender
+	t := (GuiCtrl.Name = "KillSubTab") ? 2 : (GuiCtrl.Name = "BlenderSubTab") ? 3 : 1
+	MainGui["CollectSubTab"].Enabled := (t != 1)
+	MainGui["KillSubTab"].Enabled := (t != 2)
+	MainGui["BlenderSubTab"].Enabled := (t != 3)
 
-	for i,c in [0,1] ; hide first, then show
+	for i,c in [0,1] ; hide the other two first, then show this one
 	{
-		if (((i = 1) && (p = 1)) || ((i = 2) && (p = 0))) ; hide/show all collect controls
+		if ((c = 0) ? (t != 1) : (t = 1)) ; collect controls
 		{
 			for k,v in CollectControls
 				MainGui[v].Visible := c
@@ -5152,16 +5510,16 @@ nm_CollectKillButton(GuiCtrl, *){
 				for k,v in Mondo%MondoAction%Controls
 					MainGui[v].Visible := c
 			}
-			arr := (BlenderAdd > 0) ? "BlenderSide" : "BlenderMain"
-			for k,v in %arr%
-				MainGui[v].Visible := c
 		}
 
-		if (((i = 1) && (p = 0)) || ((i = 2) && (p = 1))) ; hide/show all kill controls
+		if ((c = 0) ? (t != 2) : (t = 2)) ; kill controls
 		{
 			for k,v in KillControls
 				MainGui[v].Visible := c
 		}
+
+		if ((c = 0) ? (t != 3) : (t = 3))
+			ba_blenderTabShow(c)
 	}
 }
 nm_MondoAction(GuiCtrl?, *){
@@ -5232,7 +5590,7 @@ nm_setBlenderData(GuiCtrl, *){
 	local i := SubStr(GuiCtrl.Name, -1)
 	static uiList := ["BlenderItem", "BlenderLeft", "BlenderRight", "BlenderAddSlot", "BlenderAmountText", "BlenderAmount"
 		, "BlenderAmountNum", "BlenderRepeatText", "BlenderIndexOption", "BlenderIndexNum", "BlenderIndex"
-		, "blenderline1", "blendertitle1", "blenderline2", "blenderline3", "blenderline4"]
+		, "blenderline1", "BlenderWaitText", "BlenderWaitNum", "BlenderWait", "BlenderWaitUnit", "blenderline2", "blenderline3", "blenderline4"]
 
 	if (BlenderItem%i% = "None") {
 		BlenderaddIndex := i, BlenderAdd := i
@@ -5244,6 +5602,7 @@ nm_setBlenderData(GuiCtrl, *){
 
 		MainGui["BlenderAmount"].Value := BlenderAmount%i%
 		MainGui["BlenderIndex"].Value := ((BlenderIndex%i% != "Infinite" && BlenderIndex%i% != "∞") ? BlenderIndex%i% : 1)
+		MainGui["BlenderWait"].Value := BlenderWait%i%
 		ba_AddBlenderItemButton()
 		MainGui["BlenderIndexOption"].Value := 0
 		MainGui["BlenderIndex"].Enabled := 1
@@ -5252,15 +5611,17 @@ nm_setBlenderData(GuiCtrl, *){
 		For ui in uiList
 			MainGui[ui].Visible := 1
 	} else {
-		BlenderItem%i% := "None", BlenderAmount%i% := 0, BlenderIndex%i% := 1, BlenderTime%i% := 0
+		BlenderItem%i% := "None", BlenderAmount%i% := 0, BlenderIndex%i% := 1, BlenderTime%i% := 0, BlenderWait%i% := 0, BlenderNext%i% := 0
 
 		IniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" i
 		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" i
 		IniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" i
 		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" i
+		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderWait" i
+		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderNext" i
 
 		MainGui["BlenderAdd" i].Text := ((BlenderItem%i% = "None" || BlenderItem%i% = "") ? "Add" : "Clear")
-		MainGui["BlenderData" i].Text := "(" BlenderAmount%i% ") [" ((BlenderIndex%i% = "Infinite") ? "∞" : BlenderIndex%i%) "]"
+		MainGui["BlenderData" i].Text := ext_blenderLabel(BlenderAmount%i%, BlenderIndex%i%, BlenderWait%i%)
 
 		MainGui["BlenderItem" i "Picture"].Value := ""
 	}
@@ -5281,7 +5642,7 @@ ba_AddBlenderItem(*){
 	local BlenderIndex, BlenderAmount, BlenderIndexOption, BlenderIndex
 	static uiList := ["BlenderItem", "BlenderLeft", "BlenderRight", "BlenderAddSlot", "BlenderAmountText", "BlenderAmount"
 		, "BlenderAmountNum", "BlenderRepeatText", "BlenderIndexOption", "BlenderIndex", "BlenderIndexNum"
-		, "blenderline1", "blenderline2", "blenderline3", "blenderline4", "blendertitle1"]
+		, "blenderline1", "blenderline2", "blenderline3", "blenderline4", "BlenderWaitText", "BlenderWaitNum", "BlenderWait", "BlenderWaitUnit"]
 
 	BlenderIndex := MainGui["BlenderIndex"].Value
 	BlenderAmount := MainGui["BlenderAmount"].Value
@@ -5291,9 +5652,12 @@ ba_AddBlenderItem(*){
 	IniWrite (BlenderItem%BlenderaddIndex% := AddBlenderItem), "settings\nm_config.ini", "Blender", "BlenderItem" BlenderaddIndex
 	IniWrite (BlenderIndex%BlenderaddIndex% := BlenderIndex), "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderaddIndex
 	IniWrite (BlenderAmount%BlenderaddIndex% := BlenderAmount), "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderaddIndex
+	IniWrite (BlenderWait%BlenderaddIndex% := MainGui["BlenderWait"].Value), "settings\nm_config.ini", "Blender", "BlenderWait" BlenderaddIndex
+	;a new item is due at once, whatever the slot's last one was waiting for
+	IniWrite (BlenderNext%BlenderaddIndex% := 0), "settings\nm_config.ini", "Blender", "BlenderNext" BlenderaddIndex
 
 	MainGui["BlenderItem" BlenderaddIndex "Picture"].Value := hBitmapsSB[BlenderItem%BlenderaddIndex%] ? ("HBITMAP:*" hBitmapsSB[BlenderItem%BlenderaddIndex%]) : ""
-	MainGui["BlenderData" BlenderaddIndex].Text := "(" BlenderAmount%BlenderaddIndex% ") [" ((BlenderIndex%BlenderaddIndex% = "Infinite") ? "∞" : BlenderIndex%BlenderaddIndex%) "]"
+	MainGui["BlenderData" BlenderaddIndex].Text := ext_blenderLabel(BlenderAmount%BlenderaddIndex%, BlenderIndex%BlenderaddIndex%, BlenderWait%BlenderaddIndex%)
 	MainGui["BlenderAdd" BlenderaddIndex].Text := ((AddBlenderItem = "None" || AddBlenderItem = "") ? "Add" : "Clear")
 
 	For ui in uiList
@@ -7067,7 +7431,8 @@ ba_gotoPlanterFieldSwitch_(*){
 nm_CoconutPaperSettingsGui(*){
 	global CoconutPaperGui, CoconutPaperHotbar, CoconutPaperTokenLink, CoconutPaperTokenField
 	global CoconutPaperRestock, CoconutPaperRestockEvery, CoconutPaperRestockOnly, CoconutPaperReadOnly
-	global CoconutPaperDebugShots, CoconutPaperCheckInterrupt, CoconutPaperFirstCheck
+	global CoconutPaperDebugShots, CoconutPaperCheckInterrupt, CoconutPaperFirstCheck, CoconutPaperSip
+	global CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect
 	global fieldnamelist, MainGui
 	local GuiCtrl
 	if (IsSet(CoconutPaperGui) && IsObject(CoconutPaperGui))
@@ -7104,7 +7469,21 @@ nm_CoconutPaperSettingsGui(*){
 	CoconutPaperGui.Add("Text", "x196 y312 +BackgroundTrans", "minutes")
 	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x10 y336 w300 cRed vCoconutPaperDebugShots Checked" CoconutPaperDebugShots, "Testing: keep a screenshot of every step"))
 	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
-	CoconutPaperGui.Show("w320 h372")
+	CoconutPaperGui.Add("Text", "x10 y362 w300 h1 0x7")
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x10 y372 w300 vCoconutPaperSip Checked" CoconutPaperSip, "Sip the planter's nectar: stay at it, jumping"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	CoconutPaperGui.Add("Text", "x28 y392 w282 h28 c808080", "Nothing else is done but the planters, the Blender and what is ticked below: no gathering, quests or boosts.")
+	CoconutPaperGui.Add("Text", "x28 y424 +BackgroundTrans", "While sipping, still do:")
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y442 w282 vCoconutPaperSipMondo Checked" CoconutPaperSipMondo, "Mondo, and its loot"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y460 w282 vCoconutPaperSipClock Checked" CoconutPaperSipClock, "Wealth Clock"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y478 w282 vCoconutPaperSipBugrun Checked" CoconutPaperSipBugrun, "Bug run: the mobs and bosses ticked in Natro"))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	(GuiCtrl := CoconutPaperGui.Add("CheckBox", "x28 y496 w282 vCoconutPaperSipCollect Checked" CoconutPaperSipCollect, "The rest of Collect: passes, dispensers, Beesmas..."))
+	GuiCtrl.Section := "Planters", GuiCtrl.OnEvent("Click", nm_saveConfig)
+	CoconutPaperGui.Add("Text", "x28 y516 w282 h28 c808080", "Each only as it is set in its own tab, and finished before the planter is harvested.")
+	CoconutPaperGui.Show("w320 h552")
 }
 ;Toggling the reserved slot hands it over: whatever is growing there now is
 ;flagged for immediate harvest, rather than being abandoned in the field.
@@ -7128,7 +7507,10 @@ ba_coconutPaperSwitch_(*){
 			return
 		}
 	}
-	if (PlanterName%CoconutPaperSlot% != "None") {
+	;The user's rule, 9 December: the paper planter is never harvested before it
+	;is grown. Only another planter found in the slot is handed over early.
+	if ((PlanterName%CoconutPaperSlot% != "None")
+		&& !((PlanterName%CoconutPaperSlot% = "PaperPlanter") && (PlanterField%CoconutPaperSlot% = "Coconut"))) {
 		PlanterHarvestNow%CoconutPaperSlot% := 1
 		PlanterHarvestTime%CoconutPaperSlot% := nowUnix() - 1
 		IniWrite 1, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" CoconutPaperSlot
@@ -8479,7 +8861,7 @@ nm_BitterberryFeeder(*)
 		{
 			Sleep 100
 			pBMScreen := Gdip_BitmapFromScreen(windowX+(54*windowWidth)//100-300 "|" windowY+offsetY+(46*windowHeight)//100-59 "|250|100")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["feed"], &pos, , , , , 2, , 2) = 1)
+			if (nm_OCRFindWord(pBMScreen, "Feed", &pos) = 1)
 			{
 				Gdip_DisposeImage(pBMScreen)
 				SendEvent "{Click " windowX+(54*windowWidth)//100-300+SubStr(pos, 1, InStr(pos, ",")-1)+140 " " windowY+offsetY+(46*windowHeight)//100-59+SubStr(pos, InStr(pos, ",")+1)+5 "}" ; Click Number
@@ -8561,7 +8943,7 @@ nm_BasicEggHatcher(*)
 	bitmaps["basicegg"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAGIAAAAaCAMAAAB7CnmQAAABuVBMVEUbKjUdLDceLDceLTgfLjkgLzohMDoiMDsjMTwkMj0lND4nNUAoNkApOEIqOEMrOUMsOkQtO0UuPEYvPEYvPUcwPkgxP0kyQEkzQUo0QUs1Qkw2RE03RU44RU85Rk86SFE7SVI8SVNATVZEUVlGUltGU1xKVl9LV19MWWFPW2NQXGRRXWVVYWhWYWlXYmpXY2tdaXBeanFga3JhbHNibXRibnVjbnVkb3ZmcXhncnhoc3ppdHtqdXtsdn1td35ueX9veoBweoFzfYN0foR1f4V2gIZ3gYd4god6hIp+h42Ci5GFjpSGj5SIkZaJkpePl5yQmJ2VnaGWnqKZoaWaoqabo6ecpKidpamfp6qjq66mrbCnr7Kor7Ots7avtrmwt7m1vL63vcC+xMa/xcfAxsjBx8nCyMnDyMrEyszFy8zGzM3HzM7Izc/Jzs/Jz9DN0tPQ1dbR1tfS19jT2NjU2NnV2drV2tvW29zY3N3Z3d7a39/c4OHe4uLg5OTg5eXi5ubj5+fl6ejm6enm6uro7Ovp7ezq7e3r7u7r7+7s8O/t8fDu8fHv8vHw8/Lx9PPx9fTy9fTz9vX09/Y9aLFlAAACKklEQVR42u3Ta1MSUQDG8cfiVmZBUoqmBhVkRtj9JkmoSRGmlbZadiG6mXnpSmG6QWlqCDyfuNlYTu3sMsNM6zufV/9X5zc7Zw+46cMWUTvhg7KdoenNJgDbU1bZa9fxEvXzQt2zWgn4WGVTzs7/JSIkc+eBNGubIKJq1UZwHkiRfHm5xdI8mOW/yySTeTOIWeANmd4GZQdzJJOd9Q1d4wVyBJBJyv0t1v3nZoyJwu1DDncEkDStIZaCsK6QHDgQH+sGhsgndVAWrhDf2qHM8cKQCKM8SbSGUDdIkqt5stiGIHkS/uzHIW+6QtxA3f21lNOaoPa6ZaWfA+GFhR5AEm1A7HhLkp/ONmxvqkeAjMDzuMgSK8Q+nCY5vUQjIgbnL/IrIIk2IOCWyczecvvJd7sAT2K5QqwAd6pf9wl0Uz1WbS0RJbkcA0bIa2ifXf/QoRD8fNEKtM6pRBp4UJ3wo1c9VrSOYN6BAfIwxkge+UOQi3EbAjV9RRdOqceK1hPrdsSVw28JYoPkKPBTcxevFg2JCJqK6rFq64nvUWCK7IcrlbtrU4gJz/gPuQeODe0fZUkYEY+A69nMBUASbXTdvSS/iOuWG8t1U7yLNt27UBciS0G1JdE6wuIdLlAxrrjtR6+GYqQc99ldxyb593X3NVvdZ2ZoRHA13mFtvARIogVh6uaBh5o2nxgG5jRtOvF+N1oLmjabmNwDjGradOIe0Kdp84m1wERJ378B3+p4iisaatgAAAAASUVORK5CYII=")
 	bitmaps["royaljelly"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAGwAAAAcCAMAAACzmqo+AAAB+FBMVEUbKjUcKzYdLDceLDceLTgfLjkgLzohMDoiMDsjMTwkMj0kMz0lND4mND8nNUAoNkApN0EpOEIqOEMrOUMsOkQtO0UuPEYvPEYvPUcwPkgyQEkzQUo0QUs1Qkw1Q0w3RU44RU85Rk86SFE7SVI8SVM+S1Q/TFVDUFlEUVlFUVpGUltGU1xIVV1KVl9LV19MWWFPW2NWYWlXYmpXY2tbZm5cZ29daG9daXBga3JibXRibnVlcHdpdHttd35weoFxe4FyfIJzfYN0foR1f4V2gIZ3gYd4god5goh6hIp7hYt8hot+h41/iI6Aio+BipCCi5GFjpSFjpOGj5SHkJWIkZaJkpeKk5iKk5eLlJmMlZqNlpqPl5yQmJ2QmZ2Rmp6Sm5+UnKCVnaGaoqabo6ecpKigp6ujq66kq6+lrLCor7Ots7avtrmwt7mxt7qyuLu1vL62vL+3vcC5wMK6wMO8wsS9w8W/xcfAxsjDyMrDycvEyszGzM3HzM7Jzs/K0NHL0NLN0tPO09TP1NXQ1dbR1tfS19jT2NjV2drV2tvW29zX3NzY3N3a39/b4ODc4OHd4eLe4uLf4+Pg5OTg5eXi5ubj5+fk6Ojm6enm6urn6+vo7Ovp7ezq7e3r7u7r7+7s8O/t8fDu8fHv8vHw8/Lx9fTy9fTz9vX09/a7z3nGAAACf0lEQVR42u3W+VOMcQDH8Y9KVkUUkXQqJEqH0OWokHLlzplyRSgJFZWjnEmOtqhWx77/TbNPzHeenbZtZk3GjPcPO7O73/m8dvZ5fnjEPKb/2L+IpcqTI+sBc6s9d2RuR8xBb0wKaWEuXZe+Y69Beul9ZPrVJ6Z1bvBf7eyYOVI7M7YHGMiROucLo0tqwmdtRfEL4/YN/insmfQC+FyW4EiqGIRT1nvr81LeBk//0c5ZMFd1UujaiiEbZlsx2NBOpQMD8fKU8pX3QaoEqJSeQlni0frt0knf2FSOPKW7bJhtReYGWfwEKFdks6txsY5AtmImYDJWGcDYBEwlKds3Vqfo5pGWKF2yYbYVgwV1A1NLdBo4qFVwU7oF96Q64HXB8pA1S5XpG9ugGqBamXbMrJhr1ig1Ax+kx1jfDeNapm1QqLBh6IuR1Raf2NgCTRdhx8yKwcajVAR0Sr1Ah/QK9iq43+lQMVCu5K4fvSm+sZ4B/W7ChpkVg7Fb4SPwUWoDmqxz7VJNvfQI2KR6IMMbw9kHcE3qH5XOznjrmxWDtUo3wB3965rFA6xXSqbSsJhzM2CTu8K2TgIlWuEmWXnAuB2zrRjMHa9s4LAi7rpuO6Z/5UVJugxQqpUPnVcWeWHsl3b0OOtCVAXHteDqWGtsXpsXZlYMxiEF9YMzTZ7SRwA+hUihXwDezXyDuApktXkURjfKU+Rzb8ysGKxbugAMVyU7Uo+NYpUvFYKlFa92ZJXkHrBjuBuyYxelnrCOD1cmhMYVv8EbMytits5L9wkks+IfS1eimwAyK/6xDukMgWRW/GMlCu4ngMyKf+xbuPIJJLPiH6uT7hBAZuVvPMr9BDBOM9MqS26gAAAAAElFTkSuQmCC")
 	bitmaps["giftedstar"] := Gdip_CreateBitmap(8,8), G := Gdip_GraphicsFromImage(bitmaps["giftedstar"]), Gdip_GraphicsClear(G,0xffffac33), Gdip_DeleteGraphics(G)
-	bitmaps["yes"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAAB0AAAAPAQMAAAAiQ1bcAAAABlBMVEUAAAD3//lCqWtQAAAAAXRSTlMAQObYZgAAAFZJREFUeAEBSwC0/wDDAAfAAEIACGAAfgAQMAA8ABAQABgAIAgAGAAgCAAYACAYABgAP/gAGAAgAAAYAAAAABgAIAAAGAAwAAAYADAAABgAGDAAGAAP4FGfB+0KKAbEAAAAAElFTkSuQmCC")
+	bitmaps["yes"] := Gdip_CreateBitmapFromFile(A_ScriptDir ".\..\nm_image_assets\general\yes.png")
 	#Include "%A_ScriptDir%\nm_image_assets\offset\bitmaps.ahk"
 	common := Gdip_CreateBitmap(1,4), G := Gdip_GraphicsFromImage(common), Gdip_GraphicsClear(G,0xffae792f), Gdip_DeleteGraphics(G)
 	mythic := Gdip_CreateBitmap(2,2), G := Gdip_GraphicsFromImage(mythic), Gdip_GraphicsClear(G,0xffbda4ff), Gdip_DeleteGraphics(G)
@@ -8661,7 +9043,7 @@ nm_BasicEggHatcher(*)
 	}
 	YesButton(){
 		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1)
+		if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1)
 		{
 			Gdip_DisposeImage(pBMScreen)
 			SendEvent "{Click " windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1) " " windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1) "}"
@@ -9259,6 +9641,7 @@ nm_MakeSuggestionButton(*){
 blc_mutations(*) {
 	global
 	local script, exec
+	; Made by @definetlynotray on discord
 	try ProcessClose(MGUIPID)
 	script :=
 	(
@@ -9270,15 +9653,20 @@ blc_mutations(*) {
 	 * @date 2024/07/24
 	 * @version 0.0.1
 	 ***********************************************************************/
+	; Made by @definetlynotray on discord
 
 	#SingleInstance Force
 	#Requires AutoHotkey v2.0
 	#Warn VarUnset, Off
+	#Warn LocalSameAsGlobal, Off
 	;=============INCLUDES=============
 	#Include %A_ScriptDir%\lib\Gdip_All.ahk
 	#include %A_ScriptDir%\lib\Roblox.ahk
 	#include %A_ScriptDir%\lib\Gdip_ImageSearch.ahk
 	#include %A_ScriptDir%\lib\ErrorHandling.ahk
+	#include %A_ScriptDir%\lib\nm_OpenMenu.ahk
+	#include %A_ScriptDir%\lib\nm_InventorySearch.ahk
+	#include %A_ScriptDir%\lib\nowUnix.ahk
 	;==================================
 	SendMode("Event")
 	CoordMode(`'Pixel`', `'Screen`')
@@ -9307,18 +9695,34 @@ blc_mutations(*) {
 	traySetIcon(".\nm_image_assets\birb.ico")
 	getConfig() {
 		global
-		local k, v, p, c, i, section, key, value, inipath, config, f, ini
+		local k, v, p, c, i, section, key, value, inipath, config, f, ini, configKeyLookup, canonicalKey
 		config := {
 			mutations: {
 				Mutations: 0,
-				Ability: 0,
-				Gather: 0,
-				Convert: 0,
-				Energy: 0,
-				Movespeed: 0,
-				Crit: 0,
-				Instant: 0,
-				Attack: 0
+				AbilityPct: 0,
+				GatherPct: 0,
+				GatherFlat: 0,
+				ConvertPct: 0,
+				ConvertFlat: 0,
+				InstantPct: 0,
+				CritPct: 0,
+				AttackPct: 0,
+				AttackFlat: 0,
+				EnergyPct: 0,
+				MovespeedFlat: 0
+			},
+			mutationThresholds: {
+				AbilityPctMin: "",
+				GatherPctMin: "",
+				GatherFlatMin: "",
+				ConvertPctMin: "",
+				ConvertFlatMin: "",
+				InstantPctMin: "",
+				CritPctMin: "",
+				AttackPctMin: "",
+				AttackFlatMin: "",
+				EnergyPctMin: "",
+				MovespeedFlatMin: ""
 			},
 			bees: {
 				Bomber: 0,
@@ -9362,83 +9766,186 @@ blc_mutations(*) {
 				yPos: A_ScreenHeight//2-h//2
 			},
 			extrasettings: {
+				autoNeon: 0,
 				mythicStop: 0,
 				giftedStop: 0
+			},
+			neon: {
+				beeX: "",
+				beeY: "",
+				lastFed: 0,
+				expiresAt: 0
 			}
 		}
+		configKeyLookup := Map()
+		for _, section in config.OwnProps()
+			for key in section.OwnProps()
+				configKeyLookup[StrLower(key)] := key
 		for i, section in config.OwnProps()
 			for key, value in section.OwnProps()
 				%key% := value
 		if !FileExist(".\settings")
 			DirCreate(".\settings")
 		inipath := ".\settings\mutations.ini"
-		if FileExist(inipath) {
-			loop parse FileRead(inipath), "``n", "``r" A_Space A_Tab {
+		iniText := FileExist(inipath) ? FileRead(inipath) : ""
+		if (iniText != "") {
+			skipSection := 0
+			loop parse iniText, "``n", "``r" A_Space A_Tab {
 				switch (c:=SubStr(A_LoopField,1,1)) {
-					case "[", ";": continue
+					case "[":
+						sectionName := Trim(SubStr(A_LoopField, 2, InStr(A_LoopField, "]") - 2))
+						skipSection := (SubStr(sectionName, 1, 13) = "beeMutations_")
+						continue
+					case ";":
+						continue
 					default:
-					if (p := InStr(A_LoopField, "="))
-						try k := SubStr(A_LoopField, 1, p-1), %k% := IsInteger(v := SubStr(A_LoopField, p+1)) ? Integer(v) : v
+						if skipSection
+							continue
+						if (p := InStr(A_LoopField, "="))
+							try {
+								k := SubStr(A_LoopField, 1, p-1)
+								canonicalKey := configKeyLookup.Has(StrLower(k)) ? configKeyLookup[StrLower(k)] : k
+								v := SubStr(A_LoopField, p+1)
+								%canonicalKey% := IsInteger(v) ? Integer(v) : v
+							}
 				}
 			}
 		}
-		ini:=""
-		for k, v in config.OwnProps() {
-			ini .= "[" k "]``r``n"
-			for i in v.OwnProps()
-				ini .= i "=" %i% "``r``n"
-			ini .= "``r``n"
+		if !InStr(iniText, "AbilityPct=")
+			try AbilityPct := Ability
+		if !InStr(iniText, "GatherPct=")
+			try GatherPct := Gather
+		if !InStr(iniText, "GatherFlat=")
+			try GatherFlat := Gather
+		if !InStr(iniText, "ConvertPct=")
+			try ConvertPct := Convert
+		if !InStr(iniText, "ConvertFlat=")
+			try ConvertFlat := Convert
+		if !InStr(iniText, "InstantPct=")
+			try InstantPct := Instant
+		if !InStr(iniText, "CritPct=")
+			try CritPct := Crit
+		if !InStr(iniText, "AttackPct=")
+			try AttackPct := Attack
+		if !InStr(iniText, "AttackFlat=")
+			try AttackFlat := Attack
+		if !InStr(iniText, "EnergyPct=")
+			try EnergyPct := Energy
+		if !InStr(iniText, "MovespeedFlat=")
+			try MovespeedFlat := Movespeed
+		if !InStr(iniText, "AbilityPctMin=")
+			try AbilityPctMin := AbilityMin
+		if !InStr(iniText, "GatherPctMin=")
+			try GatherPctMin := GatherMin
+		if !InStr(iniText, "GatherFlatMin=")
+			try GatherFlatMin := GatherMin
+		if !InStr(iniText, "ConvertPctMin=")
+			try ConvertPctMin := ConvertMin
+		if !InStr(iniText, "ConvertFlatMin=")
+			try ConvertFlatMin := ConvertMin
+		if !InStr(iniText, "InstantPctMin=")
+			try InstantPctMin := InstantMin
+		if !InStr(iniText, "CritPctMin=")
+			try CritPctMin := CritMin
+		if !InStr(iniText, "AttackPctMin=")
+			try AttackPctMin := AttackMin
+		if !InStr(iniText, "AttackFlatMin=")
+			try AttackFlatMin := AttackMin
+		if !InStr(iniText, "EnergyPctMin=")
+			try EnergyPctMin := EnergyMin
+		if !InStr(iniText, "MovespeedFlatMin=")
+			try MovespeedFlatMin := MovespeedMin
+		for sectionName, sectionDefaults in config.OwnProps() {
+			for keyName, _ in sectionDefaults.OwnProps() {
+				if (IniRead(inipath, sectionName, keyName, "__missing__") = "__missing__")
+					IniWrite(%keyName%, inipath, sectionName, keyName)
+			}
 		}
-		(f:=FileOpen(inipath, "w")).Write(ini), f.Close()
 	}
 	;===Dimensions===
-	w:=500,h:=397
+	w:=640,h:=520
+	beeCols := 7, beeStartX := 12, beeStartY := 50, beeStepX := 58, beeStepY := 38, beeControlW := 45, beeControlH := 36
+	beeMutationBtnW := 12, beeMutationBtnH := 12, beeMutationBtnOffsetX := beeControlW - 13, beeMutationBtnOffsetY := 2
+	switchY := 258, selectAllSwitchX := 216, mutationsSwitchX := 468
+	mutationCols := 3, mutationStartX := 16, mutationStartY := 304, mutationStepX := 206, mutationStepY := 34
+	mutationToggleW := 42, mutationLabelOffsetX := 52, mutationLabelW := 86, mutationBoxOffsetX := 138, mutationBoxW := 54
+	separatorY := 432, extraSettingsY := 442
+	neonPanelX := 430, neonPanelY := 54, neonPanelW := 190, neonPanelH := 196
+	neonButtonX := 448, neonButtonY := 152, neonButtonW := 152, neonButtonH := 30
+	neonToggleX := 448, neonToggleY := 188
 	;===Bee Array===
 	beeArr := ["Bomber", "Brave", "Bumble", "Cool", "Hasty", "Looker", "Rad", "Rascal", "Stubborn", "Bubble", "Bucko", "Commander", "Demo", "Exhausted", "Fire", "Frosty", "Honey", "Rage", "Riley", "Shocked", "Baby", "Carpenter", "Demon", "Diamond", "Lion", "Music", "Ninja", "Shy", "Buoyant", "Fuzzy", "Precise", "Spicy", "Tadpole", "Vector"]
 	mutationsArr := [
-		{name:"Ability", triggers:["rate", "abil", "ity"], full:"AbilityRate"},
-		{name:"Gather", triggers:["gath", "herAm"], full:"GatherAmount"},
-		{name:"Convert", triggers:["convert", "vertAm"], full:"ConvertAmount"},
-		{name:"Instant", triggers:["inst", "antConv"], full:"InstantConversion"},
-		{name:"Crit", triggers:["crit", "chance"], full:"CriticalChance"},
-		{name:"Attack", triggers:["attack", "att", "ack"], full:"Attack"},
-		{name:"Energy", triggers:["energy", "rgy"], full:"Energy"},
-		{name:"Movespeed", triggers:["movespeed", "speed", "move"], full:"MoveSpeed"},
+		{name:"AbilityPct", uiText:"Ability %", promptName:"% Ability Rate", baseName:"Ability", triggers:["rate", "abil", "ity"], rangeMin:1, rangeMax:5, unit:"%"},
+		{name:"GatherPct", uiText:"Gather %", promptName:"% Gather Amount", baseName:"Gather", triggers:["gath", "heram"], rangeMin:10, rangeMax:30, unit:"%"},
+		{name:"GatherFlat", uiText:"Gather +", promptName:"+ Gather Amount", baseName:"Gather", triggers:["gath", "heram"], rangeMin:2, rangeMax:10, unit:""},
+		{name:"ConvertPct", uiText:"Convert %", promptName:"% Convert Amount", baseName:"Convert", triggers:["convert", "vertam"], rangeMin:10, rangeMax:30, unit:"%"},
+		{name:"ConvertFlat", uiText:"Convert +", promptName:"+ Convert Amount", baseName:"Convert", triggers:["convert", "vertam"], rangeMin:20, rangeMax:80, unit:""},
+		{name:"InstantPct", uiText:"Instant %", promptName:"+ Instant Conversion", baseName:"Instant", triggers:["inst", "antconv"], rangeMin:8, rangeMax:20, unit:"%"},
+		{name:"CritPct", uiText:"Critical %", promptName:"+ Critical Chance", baseName:"Crit", triggers:["crit", "chance"], rangeMin:1, rangeMax:3, unit:"%"},
+		{name:"AttackPct", uiText:"Attack %", promptName:"% Attack", baseName:"Attack", triggers:["attack", "att", "ack"], rangeMin:5, rangeMax:20, unit:"%"},
+		{name:"AttackFlat", uiText:"Attack +", promptName:"+ Attack", baseName:"Attack", triggers:["attack", "att", "ack"], rangeMin:1, rangeMax:2, unit:""},
+		{name:"EnergyPct", uiText:"Energy %", promptName:"% Energy", baseName:"Energy", triggers:["energy", "rgy"], rangeMin:10, rangeMax:40, unit:"%"},
+		{name:"MovespeedFlat", uiText:"Move +", promptName:"+ Movement Speed", baseName:"Movespeed", triggers:["movespeed", "speed", "move"], rangeMin:2, rangeMax:6, unit:""}
 	]
 	extrasettings:=[
 		{name:"mythicStop", text: "Stop on mythics"},
 		{name:"giftedStop", text: "Stop on gifteds"}
 	]
 	getConfig()
+	mutationThresholdValues := Map()
+	for _, mutation in mutationsArr
+		mutationThresholdValues[mutation.name] := IniRead(".\settings\mutations.ini", "mutationThresholds", mutation.name "Min", "")
+	LoadBeeMutationOverrides()
+	mutationLogPath := ".\settings\mutation_ocr_log.csv"
+	mutationSampleDir := ".\settings\mutation_ocr_samples"
+	autojellyClickLogPath := ".\settings\autojelly_click_log.txt"
+	autojellyDetectionLogPath := ".\settings\autojelly_detection_log.txt"
+	autojellyDebugDumped := 0
 	(bitmaps := Map()).CaseSense:=0
+	bitmaps["itemmenu"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACcAAAAuAQAAAACD1z1QAAAAAnRSTlMAAHaTzTgAAAB4SURBVHjanc2hDcJQGAbAex9NQCCQyA6CqGMswiaM0lGACSoQDWn6I5A4zNnDiY32aCPbuoujA1rNUIsggqZRrgmGdJAd+qwN2YdDdEiPXUCgy3lGQJ6I8VK1ZoT4cQBjVa2tUAH/uTHwvZbcMWfClBduVK2i9/YB0wgl4MlLHxIAAAAASUVORK5CYII=")
+	bitmaps["questlog"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACoAAAAnAQAAAABRJucoAAAAAnRSTlMAAHaTzTgAAACASURBVHjajczBCcJAEEbhl42wuSUVmFjJphRL2dLGEuxAxQIiePCw+MswBRgY+OANMxgUoJG1gZj1Bd0lWeIIkKCrgBqjxzcfjxs4/GcKhiBXVyL7M0WEIZiCJVgDoJPPJUGtcV5ksWMHB6jCWQv0dl46ToxqzJZePHnQw9W4/QAf0C04CGYsYgAAAABJRU5ErkJggg==")
+	bitmaps["beemenu"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACsAAAAsAQAAAADUI3zVAAAAAnRSTlMAAHaTzTgAAACaSURBVHjadc5BDgIhDAXQT9U4y1m6G24inkyO4lGaOUm9AW7MzMY6HyQxJjaBFwotxdW3UAEjNhCc+/1z+mXGmgCH22Ti/S5bIRoXSMgtmTASBeOFsx6td/lDIgGIJ8Czl6kVRAguGL4mW9NcC8zJUjRvlCXXZH3kxiUYW+sBgewhRPq3exIwEOhYiZHl/nS3HdIBePQBlfvtDUnsNfflK46tAAAAAElFTkSuQmCC")
 	#Include .\nm_image_assets\mutator\bitmaps.ahk
+	#Include .\nm_image_assets\webhook_gui\bitmaps.ahk
 	#include .\nm_image_assets\mutatorgui\bitmaps.ahk
 	#include .\nm_image_assets\offset\bitmaps.ahk
+	#include .\nm_image_assets\inventory\bitmaps.ahk
+	bitmaps["feed"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAADwAAAAUAQMAAADrzcxqAAAABlBMVEUAAAD3//lCqWtQAAAAAXRSTlMAQObYZgAAAE1JREFUeNqNzbENwCAMRNHfpYxLSo/ACB4pG8SjMkImIAiwRIe46lX3+QtzAcE5wQ1cHeKQHhw10EwFwISK6YAvvCVg7LBamuM5fRGFBk/MFx8u1mbtAAAAAElFTkSuQmCC")
+	beeGui := 0, beeOverlayControls := Map(), beeOverlayAssetDir := ".\settings\autojelly_bee_cache"
+	beeMutationGui := 0, beeMutationPopupBee := "", beeMutationOverrides := Map(), beeMutationEditBrush := 0, beeMutationEditMap := Map()
 	startGui() {
 		global
-		local i,j,y,hBM,x
+		local i, j, hBM, x, row, col
 		(mgui := Gui("+E" (0x00080000) " +OwnDialogs -Caption -DPIScale", "Auto-Jelly")).OnEvent("Close", ExitApp)
 		mgui.Show()
 		for i, j in [
 			{name:"move", options:"x0 y0 w" w " h36"},
-			{name:"selectall", options:"x" w-330 " y220 w40 h18"},
-			{name:"mutations", options:"x" w-170 " y220 w40 h18"},
-			{name:"close", options:"x" w-40 " y5 w28 h28"},
-			{name:"roll", options:"x10 y" h-42 " w" w-56 " h30"},
-			{name:"help", options:"x" w-40 " y" h-42 " w28 h28"}
+			{name:"selectall", options:"x" selectAllSwitchX " y" switchY " w40 h18"},
+			{name:"mutations", options:"x" mutationsSwitchX " y" switchY " w40 h18"},
+			{name:"setNeonBee", options:"x" neonButtonX " y" neonButtonY " w" neonButtonW " h" neonButtonH},
+			{name:"autoNeon", options:"x" neonToggleX " y" neonToggleY " w170 h20"},
+			{name:"close", options:"x" w-42 " y5 w30 h30"},
+			{name:"roll", options:"x14 y" h-48 " w" w-68 " h32"},
+			{name:"help", options:"x" w-44 " y" h-48 " w30 h30"}
 		]
-			mgui.AddText("v" j.name " " j.options)
-		for i, j in beeArr {
-			y := (A_Index-1)//8*1
-			mgui.AddText("v" j " x" 10+mod(A_Index-1,8)*60 " y" 50+y*40 " w45 h36")
+			mgui.AddText("BackgroundTrans v" j.name " " j.options)
+		for _, beeName in beeArr {
+			row := (A_Index-1)//beeCols
+			x := beeStartX + Mod(A_Index-1, beeCols) * beeStepX
+			y := beeStartY + row * beeStepY
+			mgui.AddText("v" beeName " x" x " y" y " w" beeControlW " h" beeControlH)
+			mgui.AddText("v" beeName "MutBtn x" x+beeMutationBtnOffsetX " y" y+beeMutationBtnOffsetY " w" beeMutationBtnW " h" beeMutationBtnH)
 		}
 		for i, j in mutationsArr {
-			y := (A_Index-1)//4*1
-			mgui.AddText("v" j.name " x" 10+mod(A_Index-1,4)*120 " y" 260+y*25 " w40 h18")
+			col := Mod(i-1, mutationCols), row := (i-1)//mutationCols
+			x := mutationStartX + col*mutationStepX
+			mgui.AddText("BackgroundTrans v" j.name " x" x " y" mutationStartY+row*mutationStepY " w" mutationToggleW " h20")
+			mgui.AddText("BackgroundTrans v" j.name "MinBox x" x+mutationBoxOffsetX " y" mutationStartY-2+row*mutationStepY " w" mutationBoxW " h24")
 		}
 		for i, j in extrasettings {
-			x := 10 + (w-12)/extrasettings.length * (i-1), y:=(316+h-42)//2-10
-			mgui.AddText("v" j.name " x" x " y" y " w40 h18")
+			x := 16 + (w-32)/extrasettings.length * (i-1)
+			mgui.AddText("BackgroundTrans v" j.name " x" x " y" extraSettingsY " w40 h18")
 		}
 		hBM := CreateDIBSection(w, h)
 		hDC := CreateCompatibleDC()
@@ -9454,7 +9961,10 @@ blc_mutations(*) {
 	startGUI()
 	OnMessage(0x201, WM_LBUTTONDOWN)
 	OnMessage(0x200, WM_MOUSEMOVE)
+	OnMessage(0x133, WM_CTLCOLOREDIT)
 	DrawGUI() {
+		global
+		isSelectAll := IsSelectAllEnabled()
 		Gdip_GraphicsClear(G)
 		Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid(0xFF131416), 2, 2, w-4, h-4, 20), Gdip_DeleteBrush(brush)
 		region := Gdip_GetClipRegion(G)
@@ -9464,56 +9974,103 @@ blc_mutations(*) {
 		Gdip_FillRectangle(G, brush, 2, 20, w-4, 14)
 		Gdip_DeleteBrush(brush), Gdip_DeleteRegion(region)
 		Gdip_TextToGraphics(G, "Auto-Jelly", "s20 x20 y5 w460 Near vCenter c" (brush := Gdip_BrushCreateSolid("0xFF131416")), "Comic Sans MS", 460, 30), Gdip_DeleteBrush(brush)
-		Gdip_DrawImage(G, bitmaps["close"], w-40, 5, 28, 28)
-		for i, j in beeArr {
-			;bitmaps are w45 h36
-			y := (A_Index-1)//8
-			bm := hovercontrol = j && (%j% || SelectAll) ? j "bghover" : %j% || SelectAll ? j "bg" : hovercontrol = j ? j "hover" : j
-			Gdip_DrawImage(G, bitmaps[bm], 10+mod(A_Index-1,8)*60, 50+y*40, 45, 36)
+		Gdip_DrawImage(G, bitmaps["close"], w-42, 5, 30, 30)
+		Gdip_TextToGraphics(G, "Select Bees", "s12 x16 y236 c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 140, 16), Gdip_DeleteBrush(brush)
+		beeSelectionCount := CountSelectedBees()
+		summaryText := GetBeeSelectionSummary(beeSelectionCount)
+		summaryColor := beeSelectionCount ? "0xFF8ED18A" : "0xFFB7B9BD"
+		Gdip_TextToGraphics(G, summaryText, "s11 x112 y236 c" (brush := Gdip_BrushCreateSolid(summaryColor)), "Comic Sans MS", 220, 16), Gdip_DeleteBrush(brush)
+		neonStatusText := HasSavedNeonBeeTarget() ? "Slot: Set" : "Slot: Not Set"
+		neonStatusColor := HasSavedNeonBeeTarget() ? "0xFF8ED18A" : "0xFFFFA0A0"
+		Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0xFF1A1C22"), neonPanelX, neonPanelY, neonPanelW, neonPanelH, 14), Gdip_DeleteBrush(brush)
+		Gdip_DrawRoundedRectanglePath(G, pen := Gdip_CreatePen("0x40FEC6DF", 2), neonPanelX, neonPanelY, neonPanelW, neonPanelH, 14), Gdip_DeletePen(pen)
+		Gdip_TextToGraphics(G, "Neon Setup", "s13 x" neonPanelX+14 " y" neonPanelY+12 " c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 140, 18), Gdip_DeleteBrush(brush)
+		Gdip_TextToGraphics(G, neonStatusText, "s11 x" neonPanelX+14 " y" neonPanelY+46 " c" (brush := Gdip_BrushCreateSolid(neonStatusColor)), "Comic Sans MS", neonPanelW-28, 16), Gdip_DeleteBrush(brush)
+		Gdip_TextToGraphics(G, "Feeds 1 Neonberry and refreshes on the timer.", "s9 x" neonPanelX+14 " y" neonPanelY+68 " c" (brush := Gdip_BrushCreateSolid("0xFFB7B9BD")), "Comic Sans MS", neonPanelW-28, 34), Gdip_DeleteBrush(brush)
+		for _, beeName in beeArr {
+			row := (A_Index-1)//beeCols
+			x := beeStartX + Mod(A_Index-1, beeCols) * beeStepX
+			y := beeStartY + row * beeStepY
+			bm := hovercontrol = beeName && IsBeeSelected(beeName) ? beeName "bghover"
+				: IsBeeSelected(beeName) ? beeName "bg"
+				: hovercontrol = beeName ? beeName "hover"
+				: beeName
+			Gdip_DrawImage(G, bitmaps[bm], x, y, beeControlW, beeControlH)
+			btnX := x + beeMutationBtnOffsetX
+			btnY := y + beeMutationBtnOffsetY
+			btnFill := !mutations ? "0xFF2A2D34"
+				: hovercontrol = (beeName . "MutBtn") ? "0x40FEC6DF"
+				: HasBeeMutationOverride(beeName) ? "0xFF8ED18A"
+				: "0xFF262832"
+			Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid(btnFill), btnX, btnY, beeMutationBtnW, beeMutationBtnH, 3), Gdip_DeleteBrush(brush)
+			Gdip_DrawRoundedRectanglePath(G, pen:=Gdip_CreatePen("0xFFFEC6DF", 1), btnX, btnY, beeMutationBtnW, beeMutationBtnH, 3), Gdip_DeletePen(pen)
+			Gdip_TextToGraphics(G, "M", "s8 x" btnX " y" btnY-1 " Center vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", beeMutationBtnW, beeMutationBtnH+2), Gdip_DeleteBrush(brush)
 		}
 		;===Switches===
-		Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), w-330, 220, 40, 18, 9), Gdip_DeleteBrush(brush)
-		Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), selectAll ? w-310 : w-332, 218, 22, 22)
-		Gdip_TextToGraphics(G, "Select All Bees", "s14 x" w-284 " y220 Near vCenter c" brush, "Comic Sans MS",, 20), Gdip_DeleteBrush(brush)
-		if !SelectAll {
-			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), w-330, 220, 18, 18), Gdip_DeleteBrush(brush)
-			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[w-325, 225], [w-317, 233]])
-			Gdip_DrawLines(G, Pen								  , [[w-325, 233], [w-317, 225]]), Gdip_DeletePen(Pen)
+		Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), selectAllSwitchX, switchY, 40, 18, 9), Gdip_DeleteBrush(brush)
+		Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), isSelectAll ? selectAllSwitchX+20 : selectAllSwitchX-2, switchY-2, 22, 22)
+		Gdip_TextToGraphics(G, "Select All Bees", "s14 x" selectAllSwitchX+46 " y" switchY " Near vCenter c" brush, "Comic Sans MS", 170, 20), Gdip_DeleteBrush(brush)
+		if !isSelectAll {
+			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), selectAllSwitchX, switchY, 18, 18), Gdip_DeleteBrush(brush)
+			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[selectAllSwitchX+5, switchY+5], [selectAllSwitchX+13, switchY+13]])
+			Gdip_DrawLines(G, Pen								  , [[selectAllSwitchX+5, switchY+13], [selectAllSwitchX+13, switchY+5]]), Gdip_DeletePen(Pen)
 		}
 		else
-			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[w-303, 229], [w-300, 232], [w-295, 225]]), Gdip_DeletePen(Pen)
-		Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), w-170, 220, 40, 18, 9), Gdip_DeleteBrush(brush)
-		Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), mutations ? w-150 : w-172, 218, 22, 22)
-		Gdip_TextToGraphics(G, "Mutations", "s14 x" w-124 " y220 Near vCenter c" (brush), "Comic Sans MS",, 20), Gdip_DeleteBrush(brush)
+			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[selectAllSwitchX+27, switchY+9], [selectAllSwitchX+30, switchY+12], [selectAllSwitchX+35, switchY+5]]), Gdip_DeletePen(Pen)
+		Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), mutationsSwitchX, switchY, 40, 18, 9), Gdip_DeleteBrush(brush)
+		Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), mutations ? mutationsSwitchX+20 : mutationsSwitchX-2, switchY-2, 22, 22)
+		Gdip_TextToGraphics(G, "Mutations", "s14 x" mutationsSwitchX+46 " y" switchY " Near vCenter c" (brush), "Comic Sans MS", 120, 20), Gdip_DeleteBrush(brush)
 		if !mutations {
-			Gdip_FillEllipse(G, brush:= Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), w-170, 220, 18, 18), Gdip_DeleteBrush(brush)
-			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[w-165, 225], [w-157, 233]])
-			Gdip_DrawLines(G, Pen								  , [[w-165, 233], [w-157, 225]]), Gdip_DeletePen(Pen)
+			Gdip_FillEllipse(G, brush:= Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), mutationsSwitchX, switchY, 18, 18), Gdip_DeleteBrush(brush)
+			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[mutationsSwitchX+5, switchY+5], [mutationsSwitchX+13, switchY+13]])
+			Gdip_DrawLines(G, Pen								  , [[mutationsSwitchX+5, switchY+13], [mutationsSwitchX+13, switchY+5]]), Gdip_DeletePen(Pen)
 		}
 		else
-			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[w-143, 229], [w-140, 232], [w-135, 225]]), Gdip_DeletePen(Pen)
+			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[mutationsSwitchX+27, switchY+9], [mutationsSwitchX+30, switchY+12], [mutationsSwitchX+35, switchY+5]]), Gdip_DeletePen(Pen)
+		Gdip_TextToGraphics(G, "Click the number boxes to set minimum values", "s11 x16 y278 c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 320, 16), Gdip_DeleteBrush(brush)
 		For i, j in mutationsArr {
-			y := (A_Index-1)//4
-			Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), 10+mod(A_Index-1,4)*120, 260+y*25, 40, 18, 9), Gdip_DeleteBrush(brush)
-			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), (%j.name% ? 3.2 : 1) * 8+mod(A_Index-1,4)*120, 258+y*25, 22, 22), Gdip_DeleteBrush(brush)
-			Gdip_TextToGraphics(G, j.name, "s13 x" 56+mod(A_Index-1,4)*120 " y" 260+y*25 " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", 100, 20), Gdip_DeleteBrush(brush)
+			col := Mod(i-1, mutationCols), row := (i-1)//mutationCols
+			x := mutationStartX + col*mutationStepX, y := mutationStartY + row*mutationStepY
+			boxX := x+mutationBoxOffsetX, boxY := y-2
+			thresholdValue := mutationThresholdValues.Get(j.name, "")
+			Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid("0xFF" . 13*2 . 14*2 . 16*2), x, y, mutationToggleW, 20, 10), Gdip_DeleteBrush(brush)
+			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), (%j.name% ? x+22 : x-2), y-2, 24, 24), Gdip_DeleteBrush(brush)
+			Gdip_TextToGraphics(G, j.uiText, "s13 x" x+mutationLabelOffsetX " y" y " vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", mutationLabelW, 22), Gdip_DeleteBrush(brush)
+			Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid((hovercontrol = j.name "MinBox") ? "0x50FEC6DF" : "0xFF262832"), boxX, boxY, mutationBoxW, 24, 7), Gdip_DeleteBrush(brush)
+			Gdip_DrawRoundedRectanglePath(G, pen := Gdip_CreatePen("0xFFFEC6DF", 1), boxX, boxY, mutationBoxW, 24, 7), Gdip_DeletePen(pen)
+			Gdip_TextToGraphics(G, (thresholdValue != "" ? thresholdValue : "-"), "s12 x" boxX " y" boxY " Center vCenter c" (brush := Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", mutationBoxW, 24), Gdip_DeleteBrush(brush)
 			if !%j.name% {
-				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), x:=10+mod(A_Index-1,4)*120, yp:=258+y*25+2, 18, 18), Gdip_DeleteBrush(brush)
-				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[x+5, yp+5 ], [x+13, yp+13]])
-				Gdip_DrawLines(G, Pen								  , [[x+5, yp+13], [x+13, yp+5 ]]), Gdip_DeletePen(Pen)
+				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), x, y, 20, 20), Gdip_DeleteBrush(brush)
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[x+6, y+6], [x+14, y+14]])
+				Gdip_DrawLines(G, Pen								  , [[x+6, y+14], [x+14, y+6]]), Gdip_DeletePen(Pen)
 			}
 			else
-				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[x:=32.6+mod(A_Index-1,4)*120, yp:=269+y*25], [x+3, yp+3], [x+8, yp-4]]), Gdip_DeletePen(Pen)
+				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[x+30, y+9], [x+33, y+12], [x+38, y+5]]), Gdip_DeletePen(Pen)
 		}
 		if !mutations
-			Gdip_FillRectangle(G, brush:=Gdip_BrushCreateSolid("0x70131416"), 9, 255, w-18, 52), Gdip_DeleteBrush(brush)
-		Gdip_DrawLine(G, Pen:=Gdip_CreatePen("0xFFFEC6DF", 2), 10, 315, w-12, 315), Gdip_DeletePen(Pen)
-		;two more switches for "stop on mythic" and "stop on gifted"
+			Gdip_FillRectangle(G, brush:=Gdip_BrushCreateSolid("0x70131416"), 12, mutationStartY-6, w-24, 132), Gdip_DeleteBrush(brush)
+		if (hovercontrol = "setNeonBee")
+			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0x30FEC6DF"), neonButtonX, neonButtonY, neonButtonW, neonButtonH, 10), Gdip_DeleteBrush(brush)
+		Gdip_DrawRoundedRectanglePath(G, pen:=Gdip_CreatePen("0xFFFEC6DF", 3), neonButtonX, neonButtonY, neonButtonW, neonButtonH, 10), Gdip_DeletePen(pen)
+		Gdip_TextToGraphics(G, "Set Slot", "x" neonButtonX " y" neonButtonY+1 " Center vCenter s13 c" (brush:=Gdip_BrushCreateSolid("0xFFFEC6DF")), "Comic Sans MS", neonButtonW, neonButtonH), Gdip_DeleteBrush(brush)
+		Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), neonToggleX, neonToggleY, 40, 18, 9), Gdip_DeleteBrush(brush)
+		Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), autoNeon ? neonToggleX+18 : neonToggleX-2, neonToggleY-2, 22, 22)
+		Gdip_TextToGraphics(G, "Auto-Neon", "s14 x" neonToggleX+48 " y" neonToggleY " vCenter c" brush, "Comic Sans MS", 126, 20), Gdip_DeleteBrush(brush)
+		if !autoNeon {
+			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), neonToggleX, neonToggleY, 18, 18), Gdip_DeleteBrush(brush)
+			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[neonToggleX+5, neonToggleY+5], [neonToggleX+13, neonToggleY+13]])
+			Gdip_DrawLines(G, Pen, [[neonToggleX+5, neonToggleY+13], [neonToggleX+13, neonToggleY+5]]), Gdip_DeletePen(Pen)
+		}
+		else
+			Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[neonToggleX+25, neonToggleY+9], [neonToggleX+28, neonToggleY+12], [neonToggleX+33, neonToggleY+5]]), Gdip_DeletePen(Pen)
+		Gdip_TextToGraphics(G, "Made by: @definetlynotray", "s9 x438 y410 c" (brush := Gdip_BrushCreateSolid("0xFF8E939A")), "Comic Sans MS", 180, 16), Gdip_DeleteBrush(brush)
+		Gdip_DrawLine(G, Pen:=Gdip_CreatePen("0xFFFEC6DF", 2), 14, separatorY, w-16, separatorY), Gdip_DeletePen(Pen)
+		; two switches for "stop on mythic" and "stop on gifted"
 		for i, j in extrasettings {
-			x := 10 + (tw:=(w-12)/extrasettings.length) * (i-1), y:=(316+h-42)//2-10
+			x := 16 + (tw:=(w-32)/extrasettings.length) * (i-1), y:=extraSettingsY
 			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), x, y, 40, 18, 9), Gdip_DeleteBrush(brush), Gdip_DeleteBrush(brush)
 			Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFFFEC6DF"), %j.name% ? x+18 : x-2, y-2, 22, 22)
-			Gdip_TextToGraphics(G, j.text, "s14 x" x+46 " y" y " vCenter c" brush, "Comic Sans MS", tw,20), Gdip_DeleteBrush(brush)
+			Gdip_TextToGraphics(G, j.text, "s14 x" x+48 " y" y " vCenter c" brush, "Comic Sans MS", tw-12, 20), Gdip_DeleteBrush(brush)
 			if !%j.name% {
 				Gdip_FillEllipse(G, brush:=Gdip_BrushCreateSolid("0xFF262832"), x, y, 18, 18), Gdip_deleteBrush(brush)
 				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFFCC0000", 2), [[x+5, y+5 ], [x+13, y+13]])
@@ -9523,25 +10080,1042 @@ blc_mutations(*) {
 				Gdip_DrawLines(G, Pen:=Gdip_CreatePen("0xFF006600", 2), [[x+25, y+9], [x+28, y+12], [x+33, y+5]]), Gdip_DeletePen(Pen)
 		}
 		if hovercontrol = "roll"
-			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0x30FEC6DF"), 10, h-42, w-56, 30, 10), Gdip_DeleteBrush(brush)
+			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0x30FEC6DF"), 14, h-48, w-68, 32, 10), Gdip_DeleteBrush(brush)
 		if hovercontrol = "help"
-			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0x30FEC6DF"), w-40, h-42, 30, 30, 10), Gdip_DeleteBrush(brush)
-		Gdip_TextToGraphics(G, "Roll!", "x10 y" h-40 " Center vCenter s15 c" (brush:=Gdip_BrushCreateSolid("0xFFFEC6DF")),"Comic Sans MS",w-56, 28)
-		Gdip_TextToGraphics(G, "?", "x" w-39 " y" h-40 " Center vCenter s15 c" brush,"Comic Sans MS",30, 28), Gdip_DeleteBrush(brush)
-		Gdip_DrawRoundedRectanglePath(G, pen:=Gdip_CreatePen("0xFFFEC6DF", 4), 10, h-42, w-56, 30, 10)
-		Gdip_DrawRoundedRectanglePath(G, pen, w-40, h-42, 30, 30, 10), Gdip_DeletePen(pen)
+			Gdip_FillRoundedRectanglePath(G, brush:=Gdip_BrushCreateSolid("0x30FEC6DF"), w-44, h-48, 30, 30, 10), Gdip_DeleteBrush(brush)
+		Gdip_TextToGraphics(G, "Roll!", "x14 y" h-46 " Center vCenter s15 c" (brush:=Gdip_BrushCreateSolid("0xFFFEC6DF")),"Comic Sans MS",w-68, 30)
+		Gdip_TextToGraphics(G, "?", "x" w-43 " y" h-46 " Center vCenter s15 c" brush,"Comic Sans MS",30, 30), Gdip_DeleteBrush(brush)
+		Gdip_DrawRoundedRectanglePath(G, pen:=Gdip_CreatePen("0xFFFEC6DF", 4), 14, h-48, w-68, 32, 10)
+		Gdip_DrawRoundedRectanglePath(G, pen, w-44, h-48, 30, 30, 10), Gdip_DeletePen(pen)
+		if !autojellyDebugDumped
+			DumpAutoJellyUIDebug()
 		update()
 	}
-	WM_LBUTTONDOWN(wParam, lParam, msg, hwnd) {
-		global hovercontrol, mutations, Bomber, Brave, Bumble, Cool, Hasty, Looker, Rad, Rascal
-		, Stubborn, Bubble, Bucko, Commander, Demo, Exhausted, Fire, Frosty, Honey, Rage
-		, Riley, Shocked, Baby, Carpenter, Demon, Diamond, Lion, Music, Ninja, Shy, Buoyant
-		, Fuzzy, Precise, Spicy, Tadpole, Vector, SelectAll, Ability, Gather, Convert, Energy
-		, Movespeed, Crit, Instant, Attack, mythicStop, giftedStop
-		MouseGetPos(,,,&ctrl,2)
-		if !ctrl
+	StartBeeOverlay() {
+		return
+	}
+	LogAutoJellyClick(event, details := "") {
+		global autojellyClickLogPath
+		if !DirExist(".\settings")
+			DirCreate(".\settings")
+		line := "[" FormatTime(, "yyyy-MM-dd HH:mm:ss") "] " event
+		if (details != "")
+			line .= " | " details
+		FileAppend(line . Chr(13) . Chr(10), autojellyClickLogPath, "UTF-8")
+	}
+	LogAutoJellyDetection(beeName, passNum := 1, ocrText := "", ocrTarget := "", ocrHit := 0, bitmapHit := 0, exactHit := 0, score := 0) {
+		global autojellyDetectionLogPath
+		if !DirExist(".\settings")
+			DirCreate(".\settings")
+		ts := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+		snippet := StrReplace(ocrText, Chr(13), " ")
+		snippet := StrReplace(snippet, Chr(10), " ")
+		snippet := Trim(snippet)
+		if (StrLen(snippet) > 180)
+			snippet := SubStr(snippet, 1, 180) "..."
+		line := "[" ts "] pass=" passNum " bee=" beeName
+		line .= " | score=" score
+		line .= " | ocrHit=" ocrHit " ocrTarget=" Chr(34) ocrTarget Chr(34) " ocrText=" Chr(34) snippet Chr(34)
+		line .= " | bitmapHit=" bitmapHit " | exactHit=" exactHit
+		FileAppend(line . Chr(13) . Chr(10), autojellyDetectionLogPath, "UTF-8")
+	}
+	ParseAutoJellyBeeName(ocrText) {
+		ocrText := StrLower(ocrText)
+		if RegExMatch(ocrText, "i)into a[^a-z]*([a-z]+)\s+bee", &m)
+			return m[1]
+		return ""
+	}
+	HasSavedNeonBeeTarget() {
+		try return (IniRead(".\settings\mutations.ini", "neon", "beeX", "") != "") && (IniRead(".\settings\mutations.ini", "neon", "beeY", "") != "")
+		return 0
+	}
+	SaveNeonBeeTarget(screenX, screenY, hwndRoblox := 0) {
+		global windowX, windowY
+		if !hwndRoblox
+			hwndRoblox := GetRobloxHWND()
+		if !hwndRoblox
+			return 0
+		GetRobloxClientPos(hwndRoblox)
+		relX := Round(screenX - windowX)
+		relY := Round(screenY - windowY)
+		IniWrite(relX, ".\settings\mutations.ini", "neon", "beeX")
+		IniWrite(relY, ".\settings\mutations.ini", "neon", "beeY")
+		IniWrite(0, ".\settings\mutations.ini", "neon", "lastFed")
+		IniWrite(0, ".\settings\mutations.ini", "neon", "expiresAt")
+		return 1
+	}
+	GetSavedNeonBeeScreenPos(&screenX, &screenY, hwndRoblox := 0) {
+		global windowX, windowY, windowWidth, windowHeight
+		if !hwndRoblox
+			hwndRoblox := GetRobloxHWND()
+		if !hwndRoblox
+			return 0
+		relX := IniRead(".\settings\mutations.ini", "neon", "beeX", "")
+		relY := IniRead(".\settings\mutations.ini", "neon", "beeY", "")
+		if (relX = "" || relY = "")
+			return 0
+		GetRobloxClientPos(hwndRoblox)
+		screenX := windowX + (relX + 0)
+		screenY := windowY + (relY + 0)
+		return (screenX >= windowX && screenY >= windowY && screenX <= windowX + windowWidth && screenY <= windowY + windowHeight)
+	}
+	CaptureAutoNeonBeeTarget() {
+		local hwndRoblox, screenX := 0, screenY := 0, StatusBar := 0, hbm := 0, hdc := 0, obm := 0, G := 0
+		if !(hwndRoblox := GetRobloxHWND()) || !(GetRobloxClientPos(hwndRoblox), windowWidth)
+			return MsgBox("You must have Bee Swarm Simulator open to set the Neon Bee target.", "Auto-Jelly", 0x40030)
+		ActivateRoblox()
+		if (MsgBox("After dismissing this message, left click the bee slot you want Auto-Neon to target.", "Set Slot", 0x40001) = "Cancel")
 			return
-		switch mgui[ctrl].name, 0 {
+		StatusBar := Gui("-Caption +E0x80000 +AlwaysOnTop +ToolWindow -DPIScale")
+		StatusBar.Show("NA")
+		hbm := CreateDIBSection(windowWidth, windowHeight), hdc := CreateCompatibleDC(), obm := SelectObject(hdc, hbm)
+		G := Gdip_GraphicsFromHDC(hdc), Gdip_SetSmoothingMode(G, 2), Gdip_SetInterpolationMode(G, 2)
+		Gdip_FillRectangle(G, pBrush := Gdip_BrushCreateSolid(0x60000000), -1, -1, windowWidth+1, windowHeight+1), Gdip_DeleteBrush(pBrush)
+		UpdateLayeredWindow(StatusBar.Hwnd, hdc, windowX, windowY, windowWidth, windowHeight)
+		KeyWait "LButton", "D"
+		MouseGetPos(&screenX, &screenY)
+		try StatusBar.Destroy()
+		if G
+			Gdip_DeleteGraphics(G)
+		if hdc {
+			if obm
+				SelectObject(hdc, obm)
+			DeleteDC(hdc)
+		}
+		if hbm
+			DeleteObject(hbm)
+		if !SaveNeonBeeTarget(screenX, screenY, hwndRoblox)
+			return MsgBox("Failed to save the Neon Bee target.", "Auto-Jelly", 0x40030)
+		MsgBox "Saved Neon Bee target.", "Auto-Jelly", 0x40040
+	}
+	AutoNeonBee(hwndRoblox, yOffset, force := 0) {
+		static neonExpiresAt := 0
+		global windowX, windowY, windowWidth, windowHeight
+		if !force {
+			expiresAt := Max(neonExpiresAt, IniRead(".\settings\mutations.ini", "neon", "expiresAt", 0) + 0)
+			if (expiresAt && nowUnix() < expiresAt)
+				return 1
+		}
+		if !GetSavedNeonBeeScreenPos(&beeX, &beeY, hwndRoblox) {
+			AutoJellySetStatus("Error", "Auto-Neon target not set")
+			MsgBox "Auto-Neon is enabled, but no Neon Bee target is set.``nUse the Set Neon Bee button first.", "Auto-Jelly", 0x40030
+			return 0
+		}
+		if ((pos := nm_InventorySearch("neonberry", "down", , , , 40)) = 0) {
+			AutoJellySetStatus("Error", "Auto-Neon ran out of Neonberries")
+			MsgBox "You ran out of Neonberries!", "Auto-Jelly", 0x40010
+			return 0
+		}
+		ActivateRoblox()
+		GetRobloxClientPos(hwndRoblox)
+		SendEvent "{Click " windowX+pos[1] " " windowY+pos[2] " 0}"
+		Send "{Click Down}"
+		Sleep 100
+		SendEvent "{Click " beeX " " beeY " 0}"
+		Sleep 100
+		Send "{Click Up}"
+		Loop 10 {
+			Sleep 100
+			pBMScreen := Gdip_BitmapFromScreen(windowX+(54*windowWidth)//100-300 "|" windowY+yOffset+(46*windowHeight)//100-59 "|250|100")
+			if (nm_OCRFindWord(pBMScreen, "Feed", &feedPos) = 1) {
+				Gdip_DisposeImage(pBMScreen)
+				SendEvent "{Click " windowX+(54*windowWidth)//100-300+SubStr(feedPos, 1, InStr(feedPos, ",")-1)+140 " " windowY+yOffset+(46*windowHeight)//100-59+SubStr(feedPos, InStr(feedPos, ",")+1)+5 "}"
+				Sleep 100
+				Loop StrLen("1")
+				{
+					SendEvent "{Text}" SubStr("1", A_Index, 1)
+					Sleep 100
+				}
+				Sleep 100
+				SendEvent "{Click " windowX+(54*windowWidth)//100-300+SubStr(feedPos, 1, InStr(feedPos, ",")-1) " " windowY+yOffset+(46*windowHeight)//100-59+SubStr(feedPos, InStr(feedPos, ",")+1) "}"
+				fedAt := nowUnix()
+				neonExpiresAt := fedAt + 640
+				IniWrite(fedAt, ".\settings\mutations.ini", "neon", "lastFed")
+				IniWrite(neonExpiresAt, ".\settings\mutations.ini", "neon", "expiresAt")
+				Sleep 750
+				return 1
+			}
+			Gdip_DisposeImage(pBMScreen)
+		}
+		AutoJellySetStatus("Error", "Failed to feed a Neonberry to the saved bee slot")
+		MsgBox "Failed to feed a Neonberry to the saved bee slot.", "Auto-Jelly", 0x40030
+		return 0
+	}
+	GetSelectedBeesForLog() {
+		global beeArr
+		selected := ""
+		for _, beeName in beeArr {
+			if !IsBeeSelected(beeName)
+				continue
+			selected .= (selected = "" ? "" : ",") beeName
+		}
+		return selected = "" ? "<none>" : selected
+	}
+	EnsureBeeOverlayAsset(beeName, bm) {
+		global bitmaps, beeOverlayAssetDir
+		if !DirExist(".\settings")
+			DirCreate(".\settings")
+		if !DirExist(beeOverlayAssetDir)
+			DirCreate(beeOverlayAssetDir)
+		filePath := beeOverlayAssetDir "\" beeName "_" bm ".png"
+		if !FileExist(filePath)
+			Gdip_SaveBitmapToFile(bitmaps[bm], filePath)
+		return filePath
+	}
+	EnsureBeeSelectedAsset(beeName) {
+		global bitmaps, beeOverlayAssetDir, beeControlW, beeControlH
+		if !DirExist(".\settings")
+			DirCreate(".\settings")
+		if !DirExist(beeOverlayAssetDir)
+			DirCreate(beeOverlayAssetDir)
+		filePath := beeOverlayAssetDir "\" beeName "_selected_v4.png"
+		if !FileExist(filePath) {
+			pBitmap := Gdip_CreateBitmap(beeControlW, beeControlH)
+			G := Gdip_GraphicsFromImage(pBitmap)
+			Gdip_SetSmoothingMode(G, 4)
+			Gdip_DrawImage(G, bitmaps[beeName], 0, 0, beeControlW, beeControlH)
+			Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid(0x18FEC6DF), 1, 1, beeControlW-2, beeControlH-2, 8), Gdip_DeleteBrush(brush)
+			Gdip_DrawRoundedRectanglePath(G, pen := Gdip_CreatePen("0xFFFEC6DF", 3), 1, 1, beeControlW-3, beeControlH-3, 8), Gdip_DeletePen(pen)
+			Gdip_FillRoundedRectanglePath(G, brush := Gdip_BrushCreateSolid(0xFF4BB543), beeControlW-16, beeControlH-16, 14, 14, 4), Gdip_DeleteBrush(brush)
+			Gdip_DrawImage(G, bitmaps["check"], beeControlW-15, beeControlH-15, 12, 12)
+			Gdip_SaveBitmapToFile(pBitmap, filePath)
+			Gdip_DeleteGraphics(G)
+			Gdip_DisposeImage(pBitmap)
+		}
+		return filePath
+	}
+	UpdateBeeOverlayPosition(forceShow := 0) {
+		global mgui, beeGui, beeArr, beeCols, beeStartX, beeStartY, beeStepX, beeStepY, beeControlW, beeControlH
+		if !IsObject(beeGui)
+			return
+		if !DllCall("IsWindowVisible", "ptr", mgui.Hwnd) {
+			beeGui.Hide()
+			return
+		}
+		rows := Ceil(beeArr.Length / beeCols)
+		overlayW := (beeCols - 1) * beeStepX + beeControlW
+		overlayH := (rows - 1) * beeStepY + beeControlH
+		WinGetPos(&guiX, &guiY,,, "ahk_id " mgui.Hwnd)
+		overlayX := guiX + beeStartX
+		overlayY := guiY + beeStartY
+		if forceShow || !DllCall("IsWindowVisible", "ptr", beeGui.Hwnd)
+			beeGui.Show("NA x" overlayX " y" overlayY " w" overlayW " h" overlayH)
+		else
+			WinMove(overlayX, overlayY, overlayW, overlayH, "ahk_id " beeGui.Hwnd)
+		UpdateBeeOverlaySelection()
+	}
+	UpdateBeeOverlaySelection() {
+		return
+	}
+	IsSelectAllEnabled() {
+		try return IniRead(".\settings\mutations.ini", "bees", "selectAll", 0) + 0
+		return 0
+	}
+	IsBeeSelected(beeName) {
+		if IsSelectAllEnabled()
+			return 1
+		try return IniRead(".\settings\mutations.ini", "bees", beeName, 0) + 0
+		return 0
+	}
+	CountSelectedBees() {
+		global beeArr
+		if IsSelectAllEnabled()
+			return beeArr.Length
+		selectedCount := 0
+		for _, beeName in beeArr
+			selectedCount += IsBeeSelected(beeName)
+		return selectedCount
+	}
+	GetBeeSelectionSummary(selectedCount := "") {
+		global beeArr
+		if (selectedCount = "")
+			selectedCount := CountSelectedBees()
+		if IsSelectAllEnabled()
+			return "All " beeArr.Length " bees selected"
+		if !selectedCount
+			return "No bees selected"
+		return selectedCount " bee" (selectedCount = 1 ? "" : "s") " selected"
+	}
+	BeeOverlayTick() {
+		global beeGui, beeArr, hovercontrol
+		static hoverStartTick := 0
+		if !IsObject(beeGui)
+			return
+		UpdateBeeOverlayPosition()
+		MouseGetPos(&mouseX, &mouseY)
+		hoverBee := GetBeeAtMouse(mouseX, mouseY)
+		if (hoverBee != "") {
+			ReplaceSystemCursors("IDC_HAND")
+			if (hovercontrol != hoverBee) {
+				hovercontrol := hoverBee
+				hoverStartTick := A_TickCount
+				ToolTip()
+			}
+			if (A_TickCount - hoverStartTick > 700)
+				ToolTip(hoverBee " Bee")
+			return
+		}
+		if beeArr.Includes(hovercontrol) {
+			hovercontrol := ""
+			ToolTip()
+			ReplaceSystemCursors()
+		}
+	}
+	DumpAutoJellyUIDebug() {
+		global autojellyDebugDumped, hBM, beeArr, bitmaps, beeCols, beeStartX, beeStartY, beeStepX, beeStepY, beeControlW, beeControlH
+		, mutationStartX, mutationStartY, mutationCols, mutationStepX
+		autojellyDebugDumped := 1
+		if !DirExist(".\settings")
+			DirCreate(".\settings")
+		missingKeys := ""
+		for _, beeName in beeArr {
+			for _, suffix in ["", "bg", "hover", "bghover"] {
+				key := beeName suffix
+				if !bitmaps.Has(key)
+					missingKeys .= (missingKeys = "" ? "" : ", ") key
+			}
+		}
+		newline := Chr(13) . Chr(10)
+		info := "beeCols=" beeCols newline
+			. "beeStartX=" beeStartX newline
+			. "beeStartY=" beeStartY newline
+			. "beeStepX=" beeStepX newline
+			. "beeStepY=" beeStepY newline
+			. "beeControlW=" beeControlW newline
+			. "beeControlH=" beeControlH newline
+			. "mutationStartX=" mutationStartX newline
+			. "mutationStartY=" mutationStartY newline
+			. "mutationCols=" mutationCols newline
+			. "mutationStepX=" mutationStepX newline
+			. "hasBomber=" (bitmaps.Has("Bomber") ? 1 : 0) newline
+			. "hasBomberbg=" (bitmaps.Has("Bomberbg") ? 1 : 0) newline
+			. "hasBomberhover=" (bitmaps.Has("Bomberhover") ? 1 : 0) newline
+			. "hasBomberbghover=" (bitmaps.Has("Bomberbghover") ? 1 : 0) newline
+			. "missingBeeBitmapKeys=" (missingKeys = "" ? "<none>" : missingKeys) newline
+		try FileDelete(".\settings\autojelly_ui_debug.txt")
+		FileAppend(info, ".\settings\autojelly_ui_debug.txt", "UTF-8")
+		if bitmaps.Has("Bomber")
+			try Gdip_SaveBitmapToFile(bitmaps["Bomber"], ".\settings\autojelly_debug_bomber.png")
+		if bitmaps.Has("Bomberbg")
+			try Gdip_SaveBitmapToFile(bitmaps["Bomberbg"], ".\settings\autojelly_debug_bomberbg.png")
+		try {
+			debugBitmap := Gdip_CreateBitmapFromHBITMAP(hBM)
+			Gdip_SaveBitmapToFile(debugBitmap, ".\settings\autojelly_ui_debug.png")
+			Gdip_DisposeImage(debugBitmap)
+		}
+	}
+	editMutationThreshold(mutationName) {
+		global mutationThresholdValues, mutationsArr
+		currentValue := mutationThresholdValues.Get(mutationName, "")
+		mutationLabel := mutationName
+		for _, mutation in mutationsArr
+			if (mutation.name = mutationName) {
+				mutationLabel := mutation.promptName
+				break
+			}
+		result := InputBox("Enter the minimum value for " mutationLabel ".``nLeave blank to clear it.", mutationLabel " Minimum", "w320 h150", currentValue)
+		if (result.Result = "Cancel")
+			return
+		value := Trim(result.Value)
+		if (value != "" && !RegExMatch(value, "^\d+(?:\.\d+)?$")) {
+			MsgBox "Enter a valid number or leave it blank to clear the minimum.", "Auto-Jelly", 0x40030
+			return
+		}
+		mutationThresholdValues[mutationName] := value
+		IniWrite value, ".\settings\mutations.ini", "mutationThresholds", mutationName "Min"
+		DrawGUI()
+	}
+	LogMutationRead(source, rawText, normalizedText, parsedValue, decision, selectedMutations, candidateMutation := 0) {
+		global mutationLogPath
+		newline := Chr(13) . Chr(10)
+		if !DirExist(".\settings")
+			DirCreate(".\settings")
+		if !FileExist(mutationLogPath) {
+			header := "Timestamp,Source,RawOCR,NormalizedText,ParsedValue,Decision,"
+				. "CandidateMutation,MinValue,SelectedFilters"
+			FileAppend(header . newline, mutationLogPath, "UTF-8")
+		}
+		candidateName := ""
+		minValue := ""
+		if IsObject(candidateMutation) {
+			try candidateName := candidateMutation.name
+			try minValue := candidateMutation.minValue
+		}
+		line := LogSanitize(FormatTime(A_Now, "yyyy-MM-dd HH:mm:ss")) ","
+			. LogSanitize(source) ","
+			. LogSanitize(rawText) ","
+			. LogSanitize(normalizedText) ","
+			. LogSanitize(parsedValue) ","
+			. LogSanitize(decision) ","
+			. LogSanitize(candidateName) ","
+			. LogSanitize(minValue) ","
+			. LogSanitize(FormatMutationFilters(selectedMutations))
+		FileAppend(line . newline, mutationLogPath, "UTF-8")
+	}
+	FormatMutationFilters(selectedMutations) {
+		filterText := ""
+		for _, mutation in selectedMutations {
+			if (filterText != "")
+				filterText .= "; "
+			filterText .= mutation.name
+			if (mutation.minValue != "")
+				filterText .= ">=" mutation.minValue
+		}
+		return filterText
+	}
+	LogSanitize(value) {
+		cr := Chr(13)
+		lf := Chr(10)
+		value := "" value
+		value := StrReplace(value, cr . lf, " <NL> ")
+		value := StrReplace(value, lf, " <NL> ")
+		value := StrReplace(value, cr, " <NL> ")
+		value := StrReplace(value, ",", ";")
+		return value
+	}
+	NormalizeMutationText(rawText) {
+		text := RegExReplace(rawText, "i)mutation", " ")
+		text := RegExReplace(text, "[\r\n]+", " ")
+		text := RegExReplace(text, "\s+", " ")
+		return Trim(text)
+	}
+	BuildMutationMatchText(text) {
+		return StrLower(RegExReplace(text, "[^A-Za-z]", ""))
+	}
+	ReadBestMutationValue(mutationLeft, mutationTop, ocr_language, fullText := "", panelBitmap := 0) {
+		bestInfo := {raw: "", cleaned: "", value: "", display: "", hasPercent: 0, attempts: []}
+		firstValueInfo := 0
+		for _, rect in [[18, 6, 92, 26], [12, 4, 108, 28], [26, 8, 78, 24], [16, 10, 96, 24], [10, 12, 110, 26], [6, 8, 118, 30]] {
+			if panelBitmap
+				info := ReadMutationValueAt(rect[1], rect[2], rect[3], rect[4], ocr_language, fullText, panelBitmap)
+			else
+				info := ReadMutationValueAt(mutationLeft + rect[1], mutationTop + rect[2], rect[3], rect[4], ocr_language, fullText)
+			info.rect := [rect[1], rect[2], rect[3], rect[4]]
+			bestInfo.attempts.Push(info)
+			if (bestInfo.raw = "" && (info.raw != "" || info.cleaned != "")) {
+				bestInfo.raw := info.raw
+				bestInfo.cleaned := info.cleaned
+				bestInfo.value := info.value
+				bestInfo.display := info.display
+				bestInfo.hasPercent := info.hasPercent
+			}
+			if !IsObject(firstValueInfo) && (info.value != "")
+				firstValueInfo := info
+		}
+		Sleep 120
+		for _, rect in [[22, 6, 88, 24], [14, 6, 102, 26], [8, 10, 114, 28], [12, 14, 108, 24], [2, 24, 112, 28], [0, 20, 120, 34]] {
+			if panelBitmap
+				info := ReadMutationValueAt(rect[1], rect[2], rect[3], rect[4], ocr_language, fullText, panelBitmap)
+			else
+				info := ReadMutationValueAt(mutationLeft + rect[1], mutationTop + rect[2], rect[3], rect[4], ocr_language, fullText)
+			info.rect := [rect[1], rect[2], rect[3], rect[4]]
+			bestInfo.attempts.Push(info)
+			if (bestInfo.raw = "" && (info.raw != "" || info.cleaned != "")) {
+				bestInfo.raw := info.raw
+				bestInfo.cleaned := info.cleaned
+				bestInfo.value := info.value
+				bestInfo.display := info.display
+				bestInfo.hasPercent := info.hasPercent
+			}
+			if !IsObject(firstValueInfo) && (info.value != "")
+				firstValueInfo := info
+		}
+		if (fullText != "") {
+			info := ExtractMutationValue(fullText, fullText)
+			info.source := "fullText"
+			bestInfo.attempts.Push(info)
+			if (bestInfo.raw = "" && (info.raw != "" || info.cleaned != "")) {
+				bestInfo.raw := info.raw
+				bestInfo.cleaned := info.cleaned
+				bestInfo.value := info.value
+				bestInfo.display := info.display
+				bestInfo.hasPercent := info.hasPercent
+			}
+			if !IsObject(firstValueInfo) && (info.value != "")
+				firstValueInfo := info
+		}
+		if IsObject(firstValueInfo) {
+			firstValueInfo.attempts := bestInfo.attempts
+			return firstValueInfo
+		}
+		return bestInfo
+	}
+	ReadMutationValueAt(left, top, width, height, ocr_language, fullText := "", panelBitmap := 0) {
+		; Reuse the panel capture when available to avoid re-screenshotting the same roll.
+		if panelBitmap
+			sourceBitmap := Gdip_CloneBitmapArea(panelBitmap, left, top, width, height)
+		else
+			sourceBitmap := Gdip_BitmapFromScreen(left "|" top "|" width "|" height)
+		bestInfo := {raw: "", cleaned: "", value: "", display: "", hasPercent: 0}
+		for _, variant in [[-60, 30, 3], ["", "", 6], [-40, 20, 5], [-75, 45, 4]] {
+			valueBitmap := PrepareMutationValueBitmap(sourceBitmap, variant[3], variant[1], variant[2])
+			valueHBitmap := Gdip_CreateHBITMAPFromBitmap(valueBitmap)
+			valueStream := HBitmapToRandomAccessStream(valueHBitmap)
+			valueRawText := ocr(valueStream, ocr_language)
+			Gdip_DisposeImage(valueBitmap)
+			info := ExtractMutationValue(valueRawText)
+			if (bestInfo.raw = "" && (info.raw != "" || info.cleaned != ""))
+				bestInfo := info
+			if (info.value != "") {
+				Gdip_DisposeImage(sourceBitmap)
+				return info
+			}
+		}
+		Gdip_DisposeImage(sourceBitmap)
+		return bestInfo
+	}
+	PrepareMutationValueBitmap(pBitmap, scale := 3, effectA := "", effectB := "") {
+		workBitmap := Gdip_CloneBitmap(pBitmap)
+		if (effectA != "") {
+			valueEffect := Gdip_CreateEffect(5, effectA, effectB)
+			Gdip_BitmapApplyEffect(workBitmap, valueEffect)
+			Gdip_DisposeEffect(valueEffect)
+		}
+		scaledBitmap := ScaleMutationValueBitmap(workBitmap, scale)
+		Gdip_DisposeImage(workBitmap)
+		return scaledBitmap
+	}
+	ScaleMutationValueBitmap(pBitmap, scale := 3) {
+		width := Gdip_GetImageWidth(pBitmap)
+		height := Gdip_GetImageHeight(pBitmap)
+		scaledBitmap := Gdip_CreateBitmap(width * scale, height * scale)
+		G := Gdip_GraphicsFromImage(scaledBitmap)
+		Gdip_SetInterpolationMode(G, 7)
+		Gdip_SetSmoothingMode(G, 4)
+		Gdip_DrawImage(G, pBitmap, 0, 0, width * scale, height * scale, 0, 0, width, height)
+		Gdip_DeleteGraphics(G)
+		return scaledBitmap
+	}
+	DumpMutationOCRSample(source, decision, mutationLeft, mutationTop, normalizedText, valueInfo, mutation := 0, note := "") {
+		global mutationSampleDir
+		if !DirExist(".\settings")
+			DirCreate(".\settings")
+		if !DirExist(mutationSampleDir)
+			DirCreate(mutationSampleDir)
+		fileStem := mutationSampleDir "\" RegExReplace(source, "[^\w]+", "_") "_" RegExReplace(decision, "[^\w]+", "_") "_" FormatTime(, "yyyyMMdd_HHmmss") "_" A_TickCount
+		panelBitmap := Gdip_BitmapFromScreen(mutationLeft "|" mutationTop "|210|90")
+		Gdip_SaveBitmapToFile(panelBitmap, fileStem "_panel.png")
+		Gdip_DisposeImage(panelBitmap)
+		newline := Chr(13) . Chr(10)
+		infoText := "Timestamp=" FormatTime(, "yyyy-MM-dd HH:mm:ss") newline
+			. "Source=" source newline
+			. "Decision=" decision newline
+		if (normalizedText != "")
+			infoText .= "NormalizedText=" normalizedText newline
+		if (note != "")
+			infoText .= "Note=" note newline
+		if IsObject(mutation) {
+			try infoText .= "MutationName=" mutation.name newline
+			try infoText .= "MutationLabel=" mutation.label newline
+		}
+		if IsObject(valueInfo) {
+			try infoText .= "ValueRaw=" valueInfo.raw newline
+			try infoText .= "ValueCleaned=" valueInfo.cleaned newline
+			try infoText .= "ValueDisplay=" valueInfo.display newline
+			try infoText .= "ValueHasPercent=" valueInfo.hasPercent newline
+			try attempts := valueInfo.attempts
+			if IsObject(attempts) {
+				for index, attempt in attempts {
+					infoText .= newline "[Attempt " index "]" newline
+					try infoText .= "Raw=" attempt.raw newline
+					try infoText .= "Cleaned=" attempt.cleaned newline
+					try infoText .= "Display=" attempt.display newline
+					try infoText .= "HasPercent=" attempt.hasPercent newline
+					try rect := attempt.rect
+					if IsObject(rect) {
+						infoText .= "Rect=" rect[1] "," rect[2] "," rect[3] "," rect[4] newline
+						valueBitmap := Gdip_BitmapFromScreen((mutationLeft + rect[1]) "|" (mutationTop + rect[2]) "|" rect[3] "|" rect[4])
+						Gdip_SaveBitmapToFile(valueBitmap, fileStem "_value" index ".png")
+						Gdip_DisposeImage(valueBitmap)
+					}
+				}
+			}
+		}
+		FileAppend(infoText, fileStem ".txt", "UTF-8")
+	}
+	FindMutationValueToken(text) {
+		text := NormalizeMutationValueOCRText(text)
+		if RegExMatch(text, "[\+\-]\s*\d+(?:\.\d+)?\s*%?", &valueMatch)
+			return RegExReplace(valueMatch[0], "\s+")
+		if RegExMatch(text, "(?<![A-Za-z])\d+(?:\.\d+)?\s*%?(?![A-Za-z])", &valueMatch)
+			return RegExReplace(valueMatch[0], "\s+")
+		return ""
+	}
+	NormalizeMutationValueOCRText(text) {
+		text := Trim(text)
+		text := RegExReplace(text, "[\r\n]+", " ")
+		text := RegExReplace(text, "\s+", " ")
+		text := RegExReplace(text, "i)(\d)\s*(\d)0/0", "$1$2%")
+		text := RegExReplace(text, "i)(\d)\s*(\d)[oO]/0", "$1$2%")
+		text := RegExReplace(text, "i)(\d)\s*(\d)[oO]/[oO]", "$1$2%")
+		text := RegExReplace(text, "i)(\d)\s*0/0", "$1%")
+		text := RegExReplace(text, "i)(\d)\s*[oO]/0", "$1%")
+		text := RegExReplace(text, "i)(\d)\s*[oO]/[oO]", "$1%")
+		return text
+	}
+	ExtractMutationValue(rawText, fullText := "") {
+		valueText := FindMutationValueToken(rawText)
+		value := ""
+		display := ""
+		if (!RegExMatch(valueText, "[\+\-]?\d+(?:\.\d+)?", &valueMatch) && fullText != "") {
+			fallbackText := FindMutationValueToken(fullText)
+			if RegExMatch(fallbackText, "[\+\-]?\d+(?:\.\d+)?", &valueMatch)
+				valueText := fallbackText
+		}
+		if RegExMatch(valueText, "[\+\-]?\d+(?:\.\d+)?", &valueMatch) {
+			display := valueMatch[0]
+			value := valueMatch[0] + 0
+			if (SubStr(display, 1, 1) != "+" && SubStr(display, 1, 1) != "-")
+				display := "+" display
+			if (InStr(valueText, "%") || InStr(fullText, "%"))
+				display .= "%"
+		}
+		return {
+			raw: rawText,
+			cleaned: valueText,
+			value: value,
+			display: display,
+			hasPercent: (InStr(valueText, "%") || InStr(fullText, "%")) ? 1 : 0
+		}
+	}
+	FormatMutationLogValue(mutation, valueInfo) {
+		if !IsObject(mutation) {
+			if IsObject(valueInfo)
+				try return valueInfo.cleaned
+			return ""
+		}
+		display := FormatMutationValueDisplay(mutation, valueInfo)
+		if (display != "")
+			return display
+		if IsObject(valueInfo)
+			try return valueInfo.cleaned
+		return ""
+	}
+	FormatMutationValueDisplay(mutation, valueInfo) {
+		resolvedValue := ResolveMutationValue(mutation, valueInfo)
+		return resolvedValue.valid ? resolvedValue.display : ""
+	}
+	ResolveMutationValue(mutation, valueInfo) {
+		attempts := []
+		lastInvalid := {valid: 0, value: "", display: ""}
+		bestResolved := 0
+		bestCount := 0
+		bestOrder := 0
+		scoredValues := Map()
+		if !IsObject(valueInfo)
+			return lastInvalid
+		try attempts := valueInfo.attempts
+		if !IsObject(attempts) || !attempts.Length
+			attempts := [valueInfo]
+		for index, attempt in attempts {
+			if !IsObject(attempt)
+				continue
+			resolved := ResolveMutationValueCandidate(mutation, attempt)
+			if resolved.valid {
+				key := resolved.display
+				if !scoredValues.Has(key)
+					scoredValues[key] := {count: 0, order: index, resolved: resolved}
+				entry := scoredValues[key]
+				entry.count += 1
+				if (entry.order > index)
+					entry.order := index
+				scoredValues[key] := entry
+				if (entry.count > bestCount || (entry.count = bestCount && (!bestOrder || entry.order < bestOrder))) {
+					bestCount := entry.count
+					bestOrder := entry.order
+					bestResolved := entry.resolved
+				}
+				continue
+			}
+			if (lastInvalid.value = "" && resolved.value != "")
+				lastInvalid := resolved
+		}
+		if IsObject(bestResolved)
+			return bestResolved
+		return lastInvalid
+	}
+	ResolveMutationValueCandidate(mutation, valueInfo) {
+		value := ""
+		display := ""
+		hasPercent := 0
+		if IsObject(valueInfo) {
+			try value := valueInfo.value
+			try display := valueInfo.display
+			try hasPercent := valueInfo.hasPercent
+		}
+		if (value = "")
+			return {valid: 0, value: "", display: ""}
+		if (display = "")
+			display := "" value
+		if (SubStr(display, 1, 1) != "+" && SubStr(display, 1, 1) != "-")
+			display := "+" display
+		if !IsObject(mutation)
+			return {valid: 1, value: value, display: display}
+		if (value < mutation.rangeMin || value > mutation.rangeMax)
+			return {valid: 0, value: value, display: ""}
+		ambiguous := MutationValueAmbiguous(mutation, value)
+		if (hasPercent && mutation.unit != "%")
+			return {valid: 0, value: value, display: ""}
+		if (!hasPercent && ambiguous)
+			return {valid: 0, value: value, display: ""}
+		if (mutation.unit = "%" && !InStr(display, "%"))
+			display .= "%"
+		if (mutation.unit = "" && InStr(display, "%"))
+			display := StrReplace(display, "%")
+		return {valid: 1, value: value, display: display}
+	}
+	MutationValueAmbiguous(mutation, value) {
+		if !IsObject(mutation)
+			return 0
+		switch mutation.name {
+			case "GatherPct", "GatherFlat":
+				return (value = 10)
+			case "ConvertPct", "ConvertFlat":
+				return (value >= 20 && value <= 30)
+		}
+		return 0
+	}
+	DescribeMutationForPrompt(mutation) {
+		if IsObject(mutation) {
+			try return mutation.baseName
+			try return mutation.label
+		}
+		return ""
+	}
+	AutoJellySetStatus(newState, details) {
+		statusText := "[" A_MM "/" A_DD "][" A_Hour ":" A_Min ":" A_Sec "] " newState ": Auto-Jelly" . Chr(10) . details
+		try {
+			MainGui["state"].Text := newState ": Auto-Jelly"
+		}
+		DetectHiddenWindows 1
+		if WinExist("Status.ahk ahk_class AutoHotkey")
+			try SendMessage 0xC2, 0, StrPtr(statusText)
+		DetectHiddenWindows 0
+	}
+	AutoJellyDescribeMatch(matchedMutation) {
+		mutationText := ""
+		if IsObject(matchedMutation) {
+			try mutationText := matchedMutation.name
+			if (mutationText != "") {
+				displayValue := ""
+				try displayValue := matchedMutation.display
+				if (displayValue = "")
+					try displayValue := matchedMutation.value
+				if (displayValue != "")
+					mutationText .= " (" displayValue ")"
+			}
+		}
+		return mutationText
+	}
+	PromptUnreadableMutation(mutation, normalizedText, valueInfo, title) {
+		mutationName := DescribeMutationForPrompt(mutation)
+		valueRawText := ""
+		if IsObject(valueInfo)
+			try valueRawText := NormalizeMutationText(valueInfo.raw)
+		notify := "Unreadable Mutation Value"
+		if (mutationName != "")
+			notify .= "``nMutation: " mutationName
+		if (normalizedText != "")
+			notify .= "``nMutation OCR: " normalizedText
+		if (valueRawText != "")
+			notify .= "``nValue OCR: " valueRawText
+		AutoJellySetStatus("Warning", notify)
+		msg := "Detected selected mutation type: " mutationName ".``nThe value could not be read after OCR retries.``nKeep this?"
+		if (normalizedText != "")
+			msg .= "``n``nMutation OCR: " normalizedText
+		if (valueRawText != "")
+			msg .= "``nValue OCR: " valueRawText
+		return (MsgBox(msg, title, 0x40024) = "Yes")
+	}
+	GetBeeAtMouse(mouseX, mouseY) {
+		global mgui, beeGui, beeArr, beeCols, beeStartX, beeStartY, beeStepX, beeStepY, beeControlW, beeControlH
+		if (IsObject(beeGui) && DllCall("IsWindowVisible", "ptr", beeGui.Hwnd)) {
+			WinGetPos(&guiX, &guiY,,, "ahk_id " beeGui.Hwnd)
+			baseX := 0, baseY := 0
+		}
+		else {
+			WinGetPos(&guiX, &guiY,,, "ahk_id " mgui.Hwnd)
+			baseX := beeStartX, baseY := beeStartY
+		}
+		localX := mouseX - guiX
+		localY := mouseY - guiY
+		if (localX < baseX || localY < baseY)
+			return ""
+		col := Floor((localX - baseX) / beeStepX)
+		row := Floor((localY - baseY) / beeStepY)
+		if (col < 0 || col >= beeCols || row < 0)
+			return ""
+		tileX := baseX + col * beeStepX
+		tileY := baseY + row * beeStepY
+		if (localX > tileX + beeControlW || localY > tileY + beeControlH)
+			return ""
+		index := row * beeCols + col + 1
+		return (index <= beeArr.Length) ? beeArr[index] : ""
+	}
+	GetBeeTileRect(beeName) {
+		global beeArr, beeCols, beeStartX, beeStartY, beeStepX, beeStepY, beeControlW, beeControlH
+		for _, currentBee in beeArr {
+			if (currentBee != beeName)
+				continue
+			index := A_Index
+			col := Mod(index-1, beeCols)
+			row := (index-1)//beeCols
+			return {x: beeStartX + col * beeStepX, y: beeStartY + row * beeStepY, w: beeControlW, h: beeControlH}
+		}
+		return {x: beeStartX, y: beeStartY, w: beeControlW, h: beeControlH}
+	}
+	BeeMutationSectionName(beeName) {
+		return "beeMutations_" beeName
+	}
+	LoadBeeMutationOverrides() {
+		global beeArr, mutationsArr, beeMutationOverrides
+		beeMutationOverrides := Map()
+		for _, beeName in beeArr {
+			section := BeeMutationSectionName(beeName)
+			state := {enabled: IniRead(".\settings\mutations.ini", section, "enabled", 0) + 0, selected: Map(), thresholds: Map()}
+			for _, mutation in mutationsArr {
+				checked := IniRead(".\settings\mutations.ini", section, mutation.name, 0) + 0
+				threshold := IniRead(".\settings\mutations.ini", section, mutation.name "Min", "")
+				state.selected[mutation.name] := checked
+				state.thresholds[mutation.name] := threshold
+			}
+			if state.enabled
+				beeMutationOverrides[beeName] := state
+		}
+	}
+	BeeMutationOverrideEnabled(beeName) {
+		return IniRead(".\settings\mutations.ini", BeeMutationSectionName(beeName), "enabled", 0) + 0
+	}
+	HasBeeMutationOverride(beeName) {
+		return BeeMutationOverrideEnabled(beeName)
+	}
+	GetBeeSpecificMutations(beeName) {
+		global mutationsArr
+		selected := []
+		if !BeeMutationOverrideEnabled(beeName)
+			return selected
+		section := BeeMutationSectionName(beeName)
+		for _, mutation in mutationsArr {
+			checked := IniRead(".\settings\mutations.ini", section, mutation.name, 0) + 0
+			if !checked
+				continue
+			minValue := ""
+			thresholdRaw := IniRead(".\settings\mutations.ini", section, mutation.name "Min", "")
+			if RegExMatch(thresholdRaw, "[-+]?\d+(?:\.\d+)?", &thresholdMatch)
+				minValue := thresholdMatch[0] + 0
+			selected.Push({
+				name: mutation.name,
+				label: mutation.promptName,
+				uiText: mutation.uiText,
+				baseName: mutation.baseName,
+				triggers: mutation.triggers,
+				rangeMin: mutation.rangeMin,
+				rangeMax: mutation.rangeMax,
+				unit: mutation.unit,
+				minValue: minValue
+			})
+		}
+		return selected
+	}
+	GetActiveMutationsForBee(beeName, fallbackSelectedMutations) {
+		beeSpecificEnabled := BeeMutationOverrideEnabled(beeName)
+		beeSpecific := GetBeeSpecificMutations(beeName)
+		return beeSpecificEnabled ? beeSpecific : fallbackSelectedMutations
+	}
+	GetControlName(ctrl) {
+		global mgui, beeMutationGui
+		try return mgui[ctrl].name
+		catch {
+			if IsObject(beeMutationGui) {
+				try return beeMutationGui[ctrl].name
+				catch
+					return ""
+			}
+		}
+		return ""
+	}
+	OpenBeeMutationPopup(beeName) {
+		global beeMutationGui, beeMutationPopupBee, mutationsArr, mutationThresholdValues, mgui, mutations
+		if !mutations
+			return
+		beeMutationPopupBee := beeName
+		if IsObject(beeMutationGui) {
+			try beeMutationGui.Destroy()
+		}
+		beeMutationGui := Gui("+AlwaysOnTop +OwnDialogs -Caption +ToolWindow +Border -DPIScale", "Bee Mutation - " beeName)
+		beeMutationGui.BackColor := "131416"
+		popupW := 372
+		popupH := 305
+		beeMutationGui.SetFont("s9 cFEC6DF", "Comic Sans MS")
+		beeMutationGui.OnEvent("Close", BeeMutationPopupClose)
+		beeMutationGui.SetFont("s9 c131416", "Comic Sans MS")
+		beeMutationGui.AddText("vbeeMutMove x0 y0 w" popupW " h30 BackgroundFEC6DF")
+		beeMutationGui.AddText("vbeeMutTitle x12 y6 w180 h17 BackgroundTrans", "Mutations for " beeName)
+		beeMutationGui.SetFont("s8 cB7B9BD", "Comic Sans MS")
+		beeMutationGui.AddText("x12 y34 w340 h14 BackgroundTrans", "Use this panel to override the universal mutation selectors for one bee.")
+		beeMutationGui.AddText("x12 y50 w340 h14 BackgroundTrans", "Leave boxes blank to fall back to the main mutation thresholds.")
+		enabledText := BeeMutationOverrideEnabled(beeName) ? "Override enabled" : "Override disabled"
+		enabledColor := BeeMutationOverrideEnabled(beeName) ? "8ED18A" : "FF8E939A"
+		beeMutationGui.SetFont("s7 c" enabledColor, "Comic Sans MS")
+		beeMutationGui.AddText("vbeeMutStatus x242 y6 w110 h14 Right BackgroundTrans", enabledText)
+		beeMutationGui.SetFont("s9 cFEC6DF", "Comic Sans MS")
+		section := BeeMutationSectionName(beeName)
+		for _, mutation in mutationsArr {
+			col := Mod(A_Index-1, 2)
+			row := (A_Index-1)//2
+			x := 12 + col * 175
+			y := 80 + row * 28
+			ctrlBase := "beeMut_" mutation.name
+			checked := IniRead(".\settings\mutations.ini", section, mutation.name, 0) + 0
+			threshold := IniRead(".\settings\mutations.ini", section, mutation.name "Min", mutationThresholdValues.Get(mutation.name, ""))
+			chk := beeMutationGui.AddCheckBox("v" ctrlBase " x" x " y" y " w16 h16")
+			chk.Value := checked
+			beeMutationGui.AddText("x" x+22 " y" y-1 " w100 h16 cFEC6DF BackgroundTrans", mutation.uiText)
+			edit := beeMutationGui.AddEdit("v" ctrlBase "Min x" x+122 " y" y-5 " w44 h20 Center")
+			edit.Text := threshold
+			StyleBeeMutationEdit(edit)
+		}
+		btnY := 80 + 6 * 28 + 18
+		beeMutationGui.AddText("x12 y" btnY-18 " w348 h16 c8E939A BackgroundTrans", "If enabled, this bee ignores the main mutation list.")
+		saveBtn := beeMutationGui.AddButton("x12 y" btnY " w164 h24", "Save")
+		saveBtn.OnEvent("Click", BeeMutationPopupSave)
+		cancelBtn := beeMutationGui.AddButton("x196 y" btnY " w164 h24", "Cancel")
+		cancelBtn.OnEvent("Click", BeeMutationPopupClose)
+		WinGetPos(&guiX, &guiY,,, "ahk_id " mgui.Hwnd)
+		tile := GetBeeTileRect(beeName)
+		popupX := guiX + tile.x + beeControlW + 8
+		popupY := guiY + tile.y - 8
+		if (popupX < 0)
+			popupX := 0
+		if (popupY < 0)
+			popupY := guiY + tile.y + beeControlH + 8
+		if (popupX + popupW > A_ScreenWidth)
+			popupX := Max(0, guiX + tile.x - popupW - 8)
+		if (popupY + popupH > A_ScreenHeight)
+			popupY := Max(0, A_ScreenHeight - popupH)
+		beeMutationGui.Show("x" popupX " y" popupY " w" popupW " h" popupH)
+	}
+	BeeMutationPopupSave(*) {
+		global beeMutationGui, beeMutationPopupBee, mutationsArr, beeMutationOverrides
+		if !IsObject(beeMutationGui) || (beeMutationPopupBee = "")
+			return
+		section := BeeMutationSectionName(beeMutationPopupBee)
+		state := {selected: Map(), thresholds: Map()}
+		active := 0
+		for _, mutation in mutationsArr {
+			ctrlBase := "beeMut_" mutation.name
+			checked := beeMutationGui[ctrlBase].Value ? 1 : 0
+			threshold := Trim(beeMutationGui[ctrlBase "Min"].Value)
+			IniWrite(checked, ".\settings\mutations.ini", section, mutation.name)
+			IniWrite(threshold, ".\settings\mutations.ini", section, mutation.name "Min")
+			state.selected[mutation.name] := checked
+			state.thresholds[mutation.name] := threshold
+			if checked
+				active := 1
+		}
+		IniWrite(active ? 1 : 0, ".\settings\mutations.ini", section, "enabled")
+		state.enabled := active ? 1 : 0
+		if active
+			beeMutationOverrides[beeMutationPopupBee] := state
+		else if beeMutationOverrides.Has(beeMutationPopupBee)
+			beeMutationOverrides.Delete(beeMutationPopupBee)
+		BeeMutationPopupClose()
+		DrawGUI()
+	}
+	BeeMutationPopupClose(*) {
+		global beeMutationGui, beeMutationPopupBee, beeMutationEditBrush, beeMutationEditMap
+		if IsObject(beeMutationGui) {
+			try beeMutationGui.Destroy()
+		}
+		if beeMutationEditBrush {
+			DllCall("gdi32\DeleteObject", "ptr", beeMutationEditBrush)
+			beeMutationEditBrush := 0
+		}
+		beeMutationEditMap := Map()
+		beeMutationGui := 0
+		beeMutationPopupBee := ""
+	}
+	StyleBeeMutationEdit(editCtrl) {
+		global beeMutationEditMap
+		beeMutationEditMap[editCtrl.Hwnd] := 1
+		return 1
+	}
+	WM_CTLCOLOREDIT(wParam, lParam, msg, hwnd) {
+		global beeMutationGui, beeMutationEditBrush, beeMutationEditMap
+		if !IsObject(beeMutationGui) || !beeMutationEditMap.Has(lParam)
+			return 0
+		if !beeMutationEditBrush
+			beeMutationEditBrush := DllCall("gdi32\CreateSolidBrush", "uint", 0x00262332, "ptr")
+		DllCall("SetTextColor", "ptr", wParam, "int", 0x00FEC6DF)
+		DllCall("SetBkColor", "ptr", wParam, "int", 0x00262332)
+		return beeMutationEditBrush
+	}
+	ToggleConfigValue(sectionName, keyName) {
+		global
+		currentValue := 0
+		try currentValue := IniRead(".\settings\mutations.ini", sectionName, keyName, 0) + 0
+		newValue := currentValue ? 0 : 1
+		%keyName% := newValue
+		IniWrite newValue, ".\settings\mutations.ini", sectionName, keyName
+		return newValue
+	}
+	SetConfigValue(sectionName, keyName, newValue) {
+		global
+		%keyName% := newValue
+		IniWrite newValue, ".\settings\mutations.ini", sectionName, keyName
+		return newValue
+	}
+	SelectOnlyBee(targetBee) {
+		global beeArr
+		SetConfigValue("bees", "selectAll", 0)
+		for _, beeName in beeArr
+			SetConfigValue("bees", beeName, beeName = targetBee ? 1 : 0)
+	}
+	HandleBeeSelectionClick(beeName) {
+		isSelectAll := IsSelectAllEnabled()
+		LogAutoJellyClick("BeeClickBefore", "bee=" beeName " selectAll=" isSelectAll " selected=" GetSelectedBeesForLog())
+		if isSelectAll
+			SelectOnlyBee(beeName)
+		else
+			ToggleConfigValue("bees", beeName)
+		LogAutoJellyClick("BeeClickAfter", "bee=" beeName " selectAll=" IsSelectAllEnabled() " selected=" GetSelectedBeesForLog() " count=" CountSelectedBees())
+		DrawGUI()
+		if IsObject(beeGui)
+			UpdateBeeOverlaySelection()
+	}
+	BeeOverlayClick(beeName, *) {
+		HandleBeeSelectionClick(beeName)
+	}
+	WM_LBUTTONDOWN(wParam, lParam, msg, hwnd) {
+		global
+		MouseGetPos(,, &mouseWin, &ctrl, 2)
+		if !ctrl {
+			LogAutoJellyClick("WM_LBUTTONDOWN", "ctrl=<none>")
+			return
+		}
+		ctrlName := GetControlName(ctrl)
+		if (ctrlName = "") {
+			LogAutoJellyClick("WM_LBUTTONDOWN", "ctrl=" ctrl " name=<lookup failed>")
+			return
+		}
+		if IsObject(beeMutationGui) && (mouseWin = beeMutationGui.Hwnd) {
+			if (ctrlName = "beeMutMove" || ctrlName = "beeMutTitle" || ctrlName = "beeMutStatus") {
+				PostMessage(0x00A1, 2)
+			}
+			return
+		}
+		LogAutoJellyClick("WM_LBUTTONDOWN", "ctrl=" ctrl " name=" ctrlName " hover=" hovercontrol " selected=" GetSelectedBeesForLog())
+		if RegExMatch(ctrlName, "^(.*)MutBtn$", &mutBtnMatch) {
+			if mutations
+				OpenBeeMutationPopup(mutBtnMatch[1])
+			return
+		}
+		if RegExMatch(ctrlName, "^(.*)MinBox$", &minBoxMatch) {
+			if mutations
+				editMutationThreshold(minBoxMatch[1])
+			return
+		}
+		switch ctrlName, 0 {
 			case "move":
 				PostMessage(0x00A1,2)
 			case "close":
@@ -9553,41 +11127,46 @@ blc_mutations(*) {
 			case "roll":
 				ReplaceSystemCursors()
 				blc_start()
+			case "setNeonBee":
+				ReplaceSystemCursors()
+				CaptureAutoNeonBeeTarget()
 			case "help":
 				ReplaceSystemCursors()	
-				Msgbox("This feature allows you to roll royal jellies until you obtain your specified bees and/or mutations!``n``nTo use:``n- Select the bees and mutations you want``n- Make sure your in-game Auto-Jelly settings are right``n- Put a neonberry on the bee you want to change (if trying ``n  to obtain a mutated bee) ``n- Use one royal jelly on the bee and click Yes``n- Click on Roll.``n``nTo stop: ``n- Press the escape key``n``nAdditional options:``n- Stop on Gifteds stops on any gifted bee, ``n  ignoring the mutation and your bee selection``n- Stop on Mythics stops on any mythic bee, ``n  ignoring the mutation and your bee selection", "Auto-Jelly Help", "0x40040")
+				Msgbox("This feature allows you to roll royal jellies until you obtain your specified bees and/or mutations!``n``nTo use:``n- Select the bees and exact mutation variants you want``n  such as Gath % vs Gath +``n- Click the M badge on a bee to set that bee mutation override``n- Click the number boxes to set minimum mutation values if needed``n- Make sure your in-game Auto-Jelly settings are right``n- Use Set Slot to save the bee slot this should target``n- If Auto-Neon is enabled, the macro will feed 1 neonberry at start and refresh it every 10 minutes 40 seconds``n- Use one royal jelly on the bee and click Yes``n- Click on Roll.``n``nIf the mutation type matches but the value cannot be read after OCR retries, the macro will stop and ask you instead of silently skipping it.``n``nThese number boxes write to settings\mutations.ini under [mutationThresholds], and Bitterberry uses the same values too.``n``nTo stop: ``n- Press the escape key``n``nAdditional options:``n- Auto-Neon automatically feeds 1 neonberry to the saved bee slot``n- Stop on Gifteds stops on any gifted bee, ``n  ignoring the mutation and your bee selection``n- Stop on Mythics stops on any mythic bee, ``n  ignoring the mutation and your bee selection", "Auto-Jelly Help", "0x40040")
 			case "selectAll":
-				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
+				ToggleConfigValue("bees", "selectAll")
 			case "Bomber", "Brave", "Bumble", "Cool", "Hasty", "Looker", "Rad", "Rascal", "Stubborn", "Bubble", "Bucko", "Commander", "Demo", "Exhausted", "Fire", "Frosty", "Honey", "Rage", "Riley":
-				if !selectAll
-					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
+				HandleBeeSelectionClick(ctrlName)
 			case "Shocked", "Baby", "Carpenter", "Demon", "Diamond", "Lion", "Music", "Ninja", "Shy", "Buoyant", "Fuzzy", "Precise", "Spicy", "Tadpole", "Vector":
-				if !selectAll
-					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
-			case "giftedStop", "mythicStop":
-				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "extrasettings", mgui[ctrl].name)
+				HandleBeeSelectionClick(ctrlName)
+			case "autoNeon", "giftedStop", "mythicStop":
+				ToggleConfigValue("extrasettings", ctrlName)
 			case "mutations":
-				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
+				ToggleConfigValue("mutations", ctrlName)
 			default:
 				if mutations
-					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
+					ToggleConfigValue("mutations", ctrlName)
 		}
 		DrawGUI()
 	}
 	WM_MOUSEMOVE(wParam, lParam, msg, hwnd) {
 		global
 		local ctrl, hover_ctrl, tt := 0
-		MouseGetPos(,,,&ctrl,2)
+		MouseGetPos(,, &mouseWin, &ctrl, 2)
 		if !ctrl || mgui["move"].hwnd = ctrl || mgui["close"].hwnd = ctrl
 			return
+		ctrlName := GetControlName(ctrl)
+		if (ctrlName = "")
+			return
 		ReplaceSystemCursors("IDC_HAND")
-		hovercontrol := mgui[ctrl].name
-		hover_ctrl := mgui[ctrl].hwnd
+		hovercontrol := ctrlName
+		hover_ctrl := ctrl
 		DrawGUI()
 		while ctrl = hover_ctrl {
-			sleep(20),MouseGetPos(,,,&ctrl,2)
-			if A_Index > 120 && beeArr.includes(hovercontrol) && !tt
-				tt:=1,ToolTip(hovercontrol . " Bee")
+			Sleep(20)
+			MouseGetPos(,,,&ctrl,2)
+			if A_Index > 35 && beeArr.includes(hovercontrol) && !tt
+				tt := 1, ToolTip(hovercontrol . " Bee")
 		}
 		hovercontrol := ""
 		ToolTip()
@@ -9624,17 +11203,35 @@ blc_mutations(*) {
 		}
 	}
 	blc_start() {
-		global stopping:=false
+		global
+		stopping:=false
 		hotkey "~*esc", stopToggle, "On"
+		AutoJellySetStatus("Starting", "Auto Jelly Started")
 		selectedBees := [], selectedMutations := []
 		for i in beeArr
-			if %i% || SelectAll
+			if IsBeeSelected(i)
 				selectedBees.push(i)
 		if mutations {
 			selectedMutations := []
-			for i in mutationsArr
-				if %i.name%
-					selectedMutations.push(i)
+			for i in mutationsArr {
+				if !%i.name%
+					continue
+				minValue := ""
+				thresholdRaw := IniRead(".\settings\mutations.ini", "mutationThresholds", i.name "Min", "")
+				if RegExMatch(thresholdRaw, "[-+]?\d+(?:\.\d+)?", &thresholdMatch)
+					minValue := thresholdMatch[0] + 0
+				selectedMutations.push({
+					name: i.name,
+					label: i.promptName,
+					uiText: i.uiText,
+					baseName: i.baseName,
+					triggers: i.triggers,
+					rangeMin: i.rangeMin,
+					rangeMax: i.rangeMax,
+					unit: i.unit,
+					minValue: minValue
+				})
+			}
 		}
 		ocr_enabled := 1
 		ocr_language := ""
@@ -9659,19 +11256,39 @@ blc_mutations(*) {
 				break
 			}
 		}
-		if (ocr_language = "" && ocr_enabled)
-			if ((ocr_language := SubStr(list, 1, InStr(list, "``n")-1)) = "")
+		if (ocr_language = "" && ocr_enabled) {
+			if ((ocr_language := SubStr(list, 1, InStr(list, "``n")-1)) = "") {
+				AutoJellySetStatus("Error", "No OCR language pack installed")
 				return msgbox("No OCR supporting languages are installed on your system! Please follow the Knowledge Base guide to install a supported language as a secondary language on Windows.", "WARNING!!", 0x1030)
-		if !(hwndRoblox:=GetRobloxHWND()) || !(GetRobloxClientPos(), windowWidth)
+			}
+		}
+		if !(hwndRoblox:=GetRobloxHWND()) || !(GetRobloxClientPos(), windowWidth) {
+			AutoJellySetStatus("Error", "Bee Swarm Simulator not found")
 			return msgbox("You must have Bee Swarm Simulator open to use this!", "Auto-Jelly", 0x40030)
-		if !selectedBees.length
+		}
+		if !selectedBees.length {
+			AutoJellySetStatus("Error", "No bees selected")
 			return msgbox("You must select at least one bee to run this macro!", "Auto-Jelly", 0x40030)
+		}
 		yOffset := GetYOffset(hwndRoblox, &fail)
-		if fail	
+		if fail {
+			AutoJellySetStatus("Warning", "Unable to detect in-game GUI offset")
 			MsgBox("Unable to detect in-game GUI offset!``nThis means the macro will NOT work correctly!``n``nThere are a few reasons why this can happen:``n- Incorrect graphics settings (check Troubleshooting Guide!)``n- Your Experience Language is not set to English``n- Something is covering the top of your Roblox window``n``nJoin our Discord server for support!", "WARNING!!", 0x1030 " T60")
+		}
 		if mgui is Gui
 			mgui.hide()
+		if beeGui is Gui
+			beeGui.Hide()
+		if autoNeon
+			if !AutoNeonBee(hwndRoblox, yOffset, 1) {
+				hotkey "~*esc", stopToggle, "Off"
+				if mgui is Gui
+					mgui.show()
+				return
+			}
 		While !stopping {
+			if autoNeon && !AutoNeonBee(hwndRoblox, yOffset)
+				break
 			ActivateRoblox()
 			click windowX + Round(0.5 * windowWidth + 10) " " windowY + yOffset + Round(0.4 * windowHeight + 230)
 			sleep 800
@@ -9680,6 +11297,7 @@ blc_mutations(*) {
 				for i, j in ["Buoyant", "Fuzzy", "Precise", "Spicy", "Tadpole", "Vector"]
 					if Gdip_ImageSearch(pBitmap, bitmaps["-" j]) || Gdip_ImageSearch(pBitmap, bitmaps["+" j]) {
 						Gdip_DisposeImage(pBitmap)
+						AutoJellySetStatus("Keeping", "Found Mythic Bee")
 						msgbox "Found a mythic bee!", "Auto-Jelly", 0x40040
 						break 2
 					}
@@ -9687,45 +11305,188 @@ blc_mutations(*) {
 				for i, j in beeArr {
 					if Gdip_ImageSearch(pBitmap, bitmaps["+" j]) {
 						Gdip_DisposeImage(pBitmap)
+						AutoJellySetStatus("Keeping", "Found Gifted Bee")
 						msgbox "Found a gifted bee!", "Auto-Jelly", 0x40040
 						break 2	
 					}	
 				}
 			found := 0
-			for i, j in selectedBees {
-				if Gdip_ImageSearch(pBitmap, bitmaps["-" j]) || Gdip_ImageSearch(pBitmap, bitmaps["+" j]) {
-					if (!mutations || !ocr_enabled || !selectedMutations.length) {
-						Gdip_DisposeImage(pBitmap)
-						if msgbox("Found a match!``nDo you want to keep this?","Auto-Jelly!", 0x40044) = "Yes"
-							break 2
-						else
-							continue 2
+			bestBee := ""
+			bestBeeScore := -1
+			bestBeePriority := -1
+			bestBeeMutations := []
+			beeNameOcrText := ""
+			Loop 2 {
+				passNum := A_Index
+				if (passNum = 2) {
+					Gdip_DisposeImage(pBitmap)
+					Sleep 120
+					pBitmap := Gdip_BitmapFromScreen(windowX + 0.5*windowWidth - 155 "|" windowY + yOffset + 0.425*windowHeight - 200 "|" 320 "|" 140)
+				}
+				beeNameOcrText := ""
+				if ocr_enabled {
+					hBitmap := Gdip_CreateHBITMAPFromBitmap(pBitmap)
+					pIRandomAccessStream := HBitmapToRandomAccessStream(hBitmap)
+					beeNameOcrText := NormalizeMutationText(ocr(pIRandomAccessStream, ocr_language))
+					DllCall("DeleteObject", "ptr", hBitmap)
+				}
+				ocrBeeTarget := ParseAutoJellyBeeName(beeNameOcrText)
+				for i, j in selectedBees {
+					bitmapBeeMatch := Gdip_ImageSearch(pBitmap, bitmaps["-" j]) || Gdip_ImageSearch(pBitmap, bitmaps["+" j])
+					ocrBeeMatch := ocr_enabled && (ocrBeeTarget = StrLower(j))
+					; ImageSearch returns 1 when the image is found (v2); the script runs from the Natro folder, so Assets is directly under A_ScriptDir
+					exactBeeMatch := 0
+					try exactBeeMatch := ImageSearch(&FoundX, &FoundY, 806, 304, 1111, 357, "*25 " A_ScriptDir "\Assets\autojelly_6ms\" StrLower(j) ".png")
+					matchScore := (ocrBeeMatch ? 1 : 0) + (bitmapBeeMatch ? 1 : 0) + (exactBeeMatch ? 1 : 0)
+					matchPriority := (ocrBeeMatch ? 4 : 0) + (bitmapBeeMatch ? 2 : 0) + (exactBeeMatch ? 1 : 0)
+					LogAutoJellyDetection(j, passNum, beeNameOcrText, ocrBeeTarget, ocrBeeMatch, bitmapBeeMatch, exactBeeMatch, matchScore)
+					if (matchScore > bestBeeScore || (matchScore = bestBeeScore && matchPriority > bestBeePriority)) {
+						bestBee := j
+						bestBeeScore := matchScore
+						bestBeePriority := matchPriority
+						bestBeeMutations := mutations ? GetActiveMutationsForBee(j, selectedMutations) : []
 					}
-					found := 1
-					break
+					if (matchScore = 3) {
+						found := 1
+						break 2
+					}
 				}
 			}
 			Gdip_DisposeImage(pBitmap)
-			if !found
+			if !found {
+				if (bestBee = "" || bestBeeScore <= 0)
+					continue
+				found := 1
+			}
+			if (bestBee = "")
 				continue
-			pBitmap := Gdip_BitmapFromScreen(windowX + Round(0.5 * windowWidth - 320) "|" windowY + yOffset + Round(0.4 * windowHeight + 17) "|210|90")
+			beeSelectedMutations := bestBeeMutations
+			if !mutations {
+				Gdip_DisposeImage(pBitmap)
+				AutoJellySetStatus("Detected", "Matched Selected Bee")
+				if msgbox("Found a match!``nDo you want to keep this?","Auto-Jelly!", 0x40044) = "Yes" {
+					AutoJellySetStatus("Keeping", "Matched Selected Bee")
+					return
+				}
+				else
+					continue
+			}
+			mutationLeft := windowX + Round(0.5 * windowWidth - 320)
+			mutationTop := windowY + yOffset + Round(0.4 * windowHeight + 17)
+			pBitmap := Gdip_BitmapFromScreen(mutationLeft "|" mutationTop "|210|90")
 			pEffect := Gdip_CreateEffect(5, -60,30)
 			Gdip_BitmapApplyEffect(pBitmap, pEffect)
 			Gdip_DisposeEffect(pEffect)
 			hBitmap := Gdip_CreateHBITMAPFromBitmap(pBitmap)
 			pIRandomAccessStream := HBitmapToRandomAccessStream(hBitmap)
-			text:= RegExReplace(ocr(pIRandomAccessStream), "i)([\r\n\s]|mutation)*")
-			found := 0
-			for i, j in selectedMutations
+			rawText := ocr(pIRandomAccessStream, ocr_language)
+			text := NormalizeMutationText(rawText)
+			matchText := BuildMutationMatchText(text)
+			matchedMutation := 0
+			logDecision := "no_trigger_match"
+			candidateMutation := 0
+			valueInfo := {raw: "", cleaned: "", value: "", display: "", hasPercent: 0}
+			triggerMatchFound := 0
+			for i, j in beeSelectedMutations {
 				for k, trigger in j.triggers
-					if inStr(text, trigger) { 
-						found := 1
+					if InStr(matchText, StrLower(trigger)) {
+						triggerMatchFound := 1
+						break 2
+					}
+			}
+			if !triggerMatchFound {
+				Gdip_DisposeImage(pBitmap)
+				LogMutationRead("Auto-Jelly", rawText " | ValueOCR=" valueInfo.raw, text " | ValueText=" valueInfo.cleaned, "", logDecision, beeSelectedMutations, candidateMutation)
+				continue
+			}
+			valueInfo := ReadBestMutationValue(mutationLeft, mutationTop, ocr_language, rawText, pBitmap)
+			Gdip_DisposeImage(pBitmap)
+			for i, j in beeSelectedMutations {
+				triggerMatched := 0
+				for k, trigger in j.triggers
+					if InStr(matchText, StrLower(trigger)) {
+						triggerMatched := 1
 						break
 					}
-			if !found
-				continue
-			if msgbox("Found a match!``nDo you want to keep this?","Auto-Jelly!", 0x40044) = "Yes"
+				if !triggerMatched
+					continue
+				candidateMutation := {
+					name: j.label,
+					minValue: j.minValue,
+					mutationDef: j
+				}
+				if (valueInfo.value = "") {
+					matchedMutation := {
+						name: j.label,
+						minValue: j.minValue,
+						missingValue: 1,
+						mutationDef: j,
+						ocrText: text,
+						valueInfo: valueInfo
+					}
+					candidateMutation := matchedMutation
+					logDecision := "missing_value"
+					DumpMutationOCRSample("Auto-Jelly", logDecision, mutationLeft, mutationTop, text, valueInfo, j)
+					break
+				}
+				resolvedValue := ResolveMutationValue(j, valueInfo)
+				if !resolvedValue.valid {
+					logDecision := MutationValueAmbiguous(j, valueInfo.value) && !valueInfo.hasPercent ? "ambiguous_value" : "out_of_range"
+					DumpMutationOCRSample("Auto-Jelly", logDecision, mutationLeft, mutationTop, text, valueInfo, j)
+					continue
+				}
+				if ((j.minValue != "") && (resolvedValue.value < j.minValue)) {
+					logDecision := "below_threshold"
+					continue
+				}
+				matchedMutation := {
+					name: j.label,
+					value: resolvedValue.value,
+					display: resolvedValue.display,
+					minValue: j.minValue,
+					mutationDef: j,
+					ocrText: text,
+					valueInfo: valueInfo
+				}
+				candidateMutation := matchedMutation
+				logDecision := "matched"
 				break
+			}
+			logMutation := 0
+			if IsObject(candidateMutation)
+				try logMutation := candidateMutation.mutationDef
+			LogMutationRead("Auto-Jelly", rawText " | ValueOCR=" valueInfo.raw, text " | ValueText=" valueInfo.cleaned, FormatMutationLogValue(logMutation, valueInfo), logDecision, beeSelectedMutations, candidateMutation)
+			if !matchedMutation
+				continue
+			missingValue := 0
+			if IsObject(matchedMutation)
+				try missingValue := matchedMutation.missingValue
+			if missingValue {
+				if PromptUnreadableMutation(matchedMutation.mutationDef, text, valueInfo, "Auto-Jelly!") {
+					mutationText := AutoJellyDescribeMatch(matchedMutation)
+					AutoJellySetStatus("Keeping", "Kept Unreadable Mutation" (mutationText != "" ? "``nMutation: " mutationText : ""))
+					break
+				}
+				continue
+			}
+			keepMsg := "Found a match!"
+			if matchedMutation.name {
+				keepMsg .= "``nMutation: " matchedMutation.name
+				displayValue := ""
+				try displayValue := matchedMutation.display
+				if (displayValue = "")
+					try displayValue := matchedMutation.value
+				if (displayValue != "")
+					keepMsg .= " (" displayValue ")"
+			}
+			keepMsg .= "``nDo you want to keep this?"
+			mutationText := AutoJellyDescribeMatch(matchedMutation)
+			AutoJellySetStatus("Detected", "Matched Selected Mutation" (mutationText != "" ? "``nMutation: " mutationText : ""))
+			if msgbox(keepMsg,"Auto-Jelly!", 0x40044) = "Yes" {
+				AutoJellySetStatus("Keeping", "Matched Selected Mutation" (mutationText != "" ? "``nMutation: " mutationText : ""))
+				break
+			}
+			DumpMutationOCRSample("Auto-Jelly", "user_rejected_match", mutationLeft, mutationTop, text, valueInfo, matchedMutation.mutationDef, "User clicked No on keep prompt")
 		}
 		hotkey "~*esc", stopToggle, "Off"
 		mgui.show()
@@ -10193,6 +11954,11 @@ nm_AdvancedGUI(init:=0){
 	MainGui.Add("CheckBox", "x413 y174 vTestMsgBox", "MsgBox")
 	MainGui.Add("Button", "x325 y197 w100 h24", "Start Test").OnEvent("Click", nm_testButton)
 	MainGui.Add("Button", "x15 y164 w220 h22 vMainLoopPriorityButton", "Main Loop Priority List").OnEvent("Click", nm_priorityListGui)
+	;The fleet bench, on the tab you have to earn by clicking the version. It
+	;belongs with the other things here: nothing about it is for an ordinary
+	;session, it starts processes and listens on a port, and it is reached when
+	;something is already wrong.
+	MainGui.Add("Button", "x15 y196 w220 h24", "Fleet Test Bench").OnEvent("Click", ext_FleetBench)
 	if (init = 1)
 	{
 		TabCtrl.Choose("Advanced")
@@ -10300,6 +12066,7 @@ nm_testButton(*){
 		nm_CameraRotation(Dir, count) {
 			Static LR := 0, UD := 0, init := OnExit((*) => send("{" Rot%(LR > 0 ? "Left" : "Right")% " " Mod(Abs(LR), 8) "}{" Rot%(UD > 0 ? "Up" : "Down")% " " Abs(UD) "}"), -1)
 			send "{" Rot%Dir% " " count "}"
+			nm_WaitCameraStill()
 			Switch Dir,0 {
 				Case "Left": LR -= count
 				Case "Right": LR += count
@@ -10759,9 +12526,32 @@ nm_Start(){
 			ba_readCoconutPaperProgress()
 			Sleep 5000
 		}
-	Loop 
-		for i in priorityList
-			(%"nm_" i%)()
+	Loop {
+		;a guid charged for its star waits at the hive for a seat in the main
+		if ext_fleetGuidWait()
+			continue
+		;the goals' counts, off the hotbar, every five minutes at most
+		ba_goalsRead()
+		;Coconut (Paper) sipping: the planters, the Blender, the errands it is
+		;told to keep, and the paper planter's nectar in between - nothing else
+		;(ba_coconutPaperSip, ba_coconutPaperSipErrands)
+		if ba_coconutPaperSipping() {
+			ext_amuletBetweenTasks()
+			ba_coconutPaperSipErrands()
+			nm_planter()
+			nm_Blender()
+			if !ba_coconutPaperSip()
+				Sleep 2000
+			continue
+		}
+		for i in priorityList {
+			;an amulet choice left open is said on Discord - see extensions\amulet.ahk
+			ext_amuletBetweenTasks()
+			;a fleet follower gathers and does nothing else
+			if !ext_fleetSkipsTask(i)
+				(%"nm_" i%)()
+		}
+	}
 	nm_planter() => (mp_Planter(),ba_planter())
 }
 
@@ -10773,7 +12563,7 @@ nm_Start(){
 #Include "nm_InventorySearch.ahk"
 ;interrupts
 nm_MondoInterrupt() => (utc_min := FormatTime(A_NowUTC, "m"), now := nowUnix(),
-	((MondoBuffCheck = 1) && ((utc_min<14 && (now-LastMondoBuff)>960 && MondoAction="Kill")
+	(!ba_sipSkips("Mondo") && (MondoBuffCheck = 1) && ((utc_min<14 && (now-LastMondoBuff)>960 && MondoAction="Kill")
 		|| (!nm_GatherBoostInterrupt()
 			&& ((utc_min<14 && (now-LastMondoBuff)>960 && MondoAction="Buff")
 			|| (utc_min<12 && (now-LastGuid)<60 && PMondoGuid && MondoAction="Guid")
@@ -10828,7 +12618,17 @@ nm_BugrunInterrupt() {
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll))
 			&& ((now-LastBugrunWerewolf)>floor(3600*multiplier))))
 }
-nm_GatherBoostInterrupt() => (now := nowUnix(), ((now-GatherFieldBoostedStart<900) || (now-LastGlitter<900) || nm_boostBypassCheck()))
+;The boost is whatever the lease says it is. Asking the two start times
+;separately, as this used to, let a glitter press open a window of its own
+;that outlived the boost it was meant to extend.
+nm_GatherBoostInterrupt() {
+	ext_boostLeaseExpire()
+	;a pre-glitter covers the wait for the blue booster and is not worth
+	;shutting the errands out for - see ext_preGlitterDue
+	if ext_preGlitterActive()
+		return nm_boostBypassCheck()
+	return (nowUnix() < ext_boostLeaseDeadline()) || nm_boostBypassCheck()
+}
 nm_MemoryMatchInterrupt() {
 	global MemoryMatchInterruptCheck
 	now := nowUnix()
@@ -11237,8 +13037,15 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 {
 	global resetTime, youDied, KeyDelay, SC_E, SC_Esc, SC_R, SC_Enter, RotRight, RotLeft, RotUp, RotDown, ZoomOut, objective, AFBrollingDice, AFBuseGlitter, AFBuseBooster, currentField, HiveConfirmed, GameFrozenCounter, bitmaps
 	static hivedown := 0
+	static UIElements := Map("YesNoPrompt", {pBM: "yes",  ToClose: "no", SpamClick: False}
+		, "FeedWindow", {pBM: "feed", ToClose: "CancelFeed", SpamClick: False}
+		, "BlenderGUI", {pBM: "CloseGUI", ToClose: "CloseGUI", SpamClick: False}
+		, "ShopWindow", {pBM: "ShopArrowR", ToClose: "e_button", SpamClick: False}
+		, "QuestDialog", {pBM: "dialog", ToClose: "dialog", SpamClick: True}
+		, "Blender", {pBM: "CloseGUI", ToClose: "CloseGUI", SpamClick: False}
+		, "Close", {pBM: "close", ToClose: "close", SpamClick: False})
 
-	; Game frozen conditions - 3 strikes	
+	; Game frozen conditions - 3 strikes
 	if GameFrozenCounter >= 3
 	{
 		nm_setStatus("Detected", "Roblox Game Frozen, Restarting")
@@ -11260,7 +13067,6 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 	youDied := 0
 	nm_AutoFieldBoost(currentField)
 
-	; Will interrupt any reset not marked with the checkAll flag. Added to avoid infinite recursion
 	if CheckAll = 1
 	{
 		nm_fieldBoostBooster()
@@ -11301,8 +13107,38 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		offsetY := GetYOffset(hwnd)
 		GetRobloxClientPos(hwnd)
 
-		ClearResidualPrompts()
 
+		; Here we check for all UI elements which can still be here from other tasks/lag.
+
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+
+		; Yes/No prompt and Feed window: their bitmaps are text from the old Roblox font, so read the middle of the screen with OCR
+		mx := Max(0, windowWidth//2 - 350), my := Max(0, windowHeight//2 - 250)
+		pBMMid := Gdip_CloneBitmapArea(pBMScreen, mx, my, Min(700, windowWidth - mx), Min(500, windowHeight - my))
+
+		for k, v in UIElements
+		{
+			if (k = "YesNoPrompt")
+				found := nm_OCRFindNo(pBMMid, &Pos) && (Pos := (StrSplit(Pos, ",")[1] + mx) "," (StrSplit(Pos, ",")[2] + my))
+			else if (k = "FeedWindow")
+				found := nm_OCRFindWord(pBMMid, "Feed") && Gdip_ImageSearch(pBMScreen, bitmaps[v.ToClose], &Pos)
+			else
+				found := Gdip_ImageSearch(pBMScreen, bitmaps[v.pBM]) && Gdip_ImageSearch(pBMScreen, bitmaps[v.ToClose], &Pos)
+			if found
+			{
+				pos := StrSplit(Pos, ",")
+				MouseMove(windowX + pos[1], windowY + pos[2])
+				Sleep(30)
+
+				if v.SpamClick
+					Loop 50
+						Click()
+				else
+					Click()
+			}
+		}
+
+		Gdip_DisposeImage(pBMMid), Gdip_DisposeImage(pBMScreen)
 		nm_SolveMemoryMatch() ; if theres a mem match open solve it before continuing
 
 		nm_setStatus("Resetting", "Character " A_Index)
@@ -11328,11 +13164,16 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		; 		break
 		; }
 		
-		if nm_ConfirmAtHive() && nm_SetHiveCameraDirection() > 0
+		if nm_ConfirmAtHive(1)
 		{
-			HiveConfirmed := 1
-			break
+			if (nm_SetHiveCameraDirection() > 0)
+			{
+				HiveConfirmed := 1
+				break
+			}
 		}
+		else
+			nm_setStatus("Warning", "Hive prompt not found after reset " A_Index " (see tools\OCR_debug\hive_fail.png and hive_fail_window.png)")
 
 		; Dully's Hivecheck for if we spawn at baseplate
 
@@ -11352,9 +13193,11 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		} 
 	}
 
-	if convert = 1 
+	;a sticker stack that is due goes on first, so the convert happens under it
+	if ((convert = 1) && !ext_stickerStackInterrupt(1, 0))
 		nm_convert()
 
+	; add back wait here my fault
 	if ((nowUnix() - resetTime) < wait)
 	{
 		remaining := Floor((wait-(nowUnix()-resetTime))/1000) ;seconds
@@ -11371,54 +13214,14 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 
 	return hiveconfirmed
 }
-
-ClearResidualPrompts()
-{
-	; Function to check for all UI elements which can still be here from other tasks/lag 
-	; when they can impede the regular macro operations.
-	static UIElements := [
-		{checkBitmap: bitmaps["yes"], closeBitmap: bitmaps["no"], spamClick: false},
-		{checkBitmap: bitmaps["feed"], closeBitmap: bitmaps["CancelFeed"], spamClick: false},
-		{checkBitmap: bitmaps["CloseGUI"], closeBitmap: bitmaps["CloseGUI"], spamClick: false},
-		{checkBitmap: bitmaps["ShopArrowR"], closeBitmap: bitmaps["e_button"], spamClick: false},
-		{checkBitmap: bitmaps["dialog"], closeBitmap: bitmaps["dialog"], spamClick: true},
-		{checkBitmap: bitmaps["CloseGUI"], closeBitmap: bitmaps["CloseGUI"], spamClick: false},
-		{checkBitmap: bitmaps["close"], closeBitmap: bitmaps["close"], spamClick: false}
-	]
-
-	pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
-	for k in UIElements
-	{
-		if !Gdip_ImageSearch(pBMScreen, k.checkBitmap)
-			continue
-
-		if Gdip_ImageSearch(pBMScreen, k.closeBitmap, &Pos)
-		{
-			pos := StrSplit(Pos, ",")
-			MouseMove(windowX + pos[1], windowY + pos[2])
-			Sleep(30)
-
-			if k.spamClick
-				Loop 50
-					Click()
-			else
-				Click()
-		}
-	}
-	Gdip_DisposeImage(pBMScreen)
-}
-
 isHoneycomb(h, s, v)
 {
     ; h = 0-360
     ; s = 0-100
     ; v = 0-100
 
-    return (
-        h >= 20 && h <= 55    ; orange/yellowbrown hue
-        && s >= 50            ;  saturated
-        && v >= 20 && v <= 85 ; not too bright
-    )
+    ; the rule and why its numbers are what they are: ext_hiveOrange, extensions\notices.ahk
+    return ext_hiveOrange(h, s, v)
 }
 nm_HealthBar()
 {
@@ -11449,11 +13252,28 @@ nm_HealthBar()
 
     return grey > 20
 }
-nm_ConfirmAtHive(){
+nm_ConfirmAtHive(dump := 0){
+	; offsetY was never set in this function (an unset variable, silenced by #Warn VarUnset Off and the
+	; error handler), so the check area ignored the GUI offset and the window's position: it only lined up
+	; for fullscreen Roblox with offset 0, and missed the prompt for everyone else -> endless resets
+	GetRobloxClientPos(), offsetY := GetYOffset()
 	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY "|400|125")
-	if ((Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["colhey"], , , , , , 2, , 2) = 1)){
+	; the prompt bitmaps are text from the old Roblox font, so OCR the prompt too ("Make Honey", "Collect Honey"...)
+	if ((Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["colhey"], , , , , , 2, , 2) = 1)
+		|| nm_OCRFindPhrase(pBMScreen, ["makehoney", "collecthoney", "makinghoney", "collectpollen"], 2)){
 		Gdip_DisposeImage(pBMScreen)
 		return 1
+	}
+	; keep a snapshot of what was checked (at most once a minute) for diagnosing reset loops - only when the
+	; caller asks (a reset that should have landed at the hive): nm_findHiveSlot misses on purpose while it
+	; walks along the hives, and its pictures overwrote the one that mattered. The whole window is kept too,
+	; because the strip alone cannot show why the prompt is not there.
+	static lastDump := 0
+	if (dump && (A_TickCount - lastDump > 60000)) {
+		lastDump := A_TickCount, nm_OCR_SaveDebug(pBMScreen, 0, "hive_fail")
+		Gdip_DisposeImage(pBMScreen)
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+		nm_OCR_SaveDebug(pBMScreen, 0, "hive_fail_window")
 	}
 	Gdip_DisposeImage(pBMScreen)
 	return 0
@@ -11528,43 +13348,119 @@ nm_spawnMoveTo(moves) {
     }
     return script
 }
-nm_SetHiveCameraDirection() {
-    global HiveConfirmed, RotRight, ZoomOut
+nm_SetHiveCameraDirection(){
+    global HiveConfirmed
+	static missed := 0
 
-    ; Check current direction, expected direction, then 16 rotations.
-    loop 18
+	; Turns the camera until the honeycomb is in front of it, then turns it to the walking direction.
+	; Every check and the final turn wait for the camera to stop moving first: Roblox animates each turn, so
+	; checking or walking straight after a key press reads/uses a camera that is still part-way through turning.
+
+	GetRobloxClientPos()
+
+	Send "{" RotRight " 4}"
+	WaitCameraStill(250, 2500)
+	if HoneycombInView()
 	{
-        if A_Index = 2
-		{
-            Send "{" RotRight " 4}"
-            Sleep 150
-        }
-		else if A_Index > 2
-		{
-            Send "{" RotRight "}"
-            Sleep 125
-        }
+		ResetCampos()
+		missed := 0
+		return 1
+	}
 
-        if CheckHoneycomb() > 0
+    loop 16 ; allow 2 full rots before exit
+    {
+		Send "{" RotRight "}"
+		WaitCameraStill(120, 1200)
+		if HoneycombInView()
 		{
-            HiveConfirmed := 1
-            break
-        }
+			ResetCampos()
+			missed := 0
+			HiveConfirmed := 1
+			return 1
+		}
     }
+	; Honeycomb never recognised (hive skins, night lighting...). We are at the hive (the prompt was found),
+	; and after 20 single turns the camera faces the hive again, so the usual final turn restores the standard
+	; post-reset camera direction. Accept that instead of resetting again and again.
+	;The camera faces where the first check looked, so this is the frame the
+	;honeycomb should have been in. Its colour goes in every warning, the picture
+	;with the first only: it is sent to Discord, and a hive never recognised
+	;would send one on every return to the hive.
+	viewBM := Gdip_BitmapFromScreen((windowX + (windowWidth - windowHeight//4)//2) "|" (windowY + windowHeight*5//8) "|" (windowHeight//4) "|" (windowHeight//4))
+	seen := ARGBToHSV(AverageColorFromImage(viewBM))
+	Gdip_DisposeImage(viewBM)
+	shot := ""
+	;the first miss of a run is pictured, not only the first since the macro
+	;started: a run is what needs explaining, and they come and go
+	if !missed++ {
+		viewBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+		Gdip_SaveBitmapToFile(viewBM, A_WorkingDir "\settings\hive_debug_view.png")
+		Gdip_DisposeImage(viewBM)
+		shot := " - saved settings\hive_debug_view.png"
+	}
+	nm_setStatus("Warning", "Hive not recognised by camera, using default direction - seen h" Round(seen.h) " s" Round(seen.s) " v" Round(seen.v) shot)
+	ResetCampos()
+	HiveConfirmed := 1
+	return 1
 
-    SendInput "{" RotRight " 4}"
-    SendInput "{" ZoomOut " 5}"
+	ResetCampos()
+	{
+		Send "{" RotRight " 4}" ; Send (not SendInput) so the key delay applies and every press registers
+		Send "{" ZoomOut " 5}"
+		WaitCameraStill(300, 3000) ; don't hand back to walking until the turn has finished
+	}
 
-    return HiveConfirmed
+	; checked only after WaitCameraStill, so a frame caught mid-turn can't confirm it
+	HoneycombInView()
+	{
+		GetRobloxClientPos()
+		return (CheckHoneycomb() > 0)
+	}
+
+    CheckHoneycomb()
+	{
+		pBM := Gdip_BitmapFromScreen((windowX + (windowWidth - windowHeight//4)//2) "|" (windowY + windowHeight*5//8) "|" (windowHeight//4) "|" (windowHeight//4))
+
+		Avg := AverageColorFromImage(pBM)
+		Gdip_DisposeImage(pBM)
+		HSV := ARGBToHSV(Avg)
+		return isHoneycomb(HSV.h, HSV.s, HSV.v)
+	}
+
+	; waits until two frames in a row look the same (camera stopped turning), or until timeout ms
+	WaitCameraStill(minWait := 150, timeout := 2000)
+	{
+		Sleep minWait
+		start := A_TickCount, prev := 0, still := 0
+		while (A_TickCount - start < timeout)
+		{
+			GetRobloxClientPos()
+			if (windowWidth < 100 || windowHeight < 100)
+				return
+			pBM := Gdip_BitmapFromScreen(windowX + windowWidth//4 "|" windowY + windowHeight//4 "|" windowWidth//2 "|" windowHeight//2)
+			pSmall := Gdip_ResizeBitmap(pBM, 8, 8, 6)
+			Gdip_DisposeImage(pBM)
+			if !pSmall
+				return
+			cur := []
+			Loop 64
+				cur.Push(Gdip_GetPixel(pSmall, Mod(A_Index - 1, 8), (A_Index - 1)//8))
+			Gdip_DisposeImage(pSmall)
+			if prev {
+				diff := 0
+				for i, c in cur
+					diff += Abs(((c >> 16) & 255) - ((prev[i] >> 16) & 255)) + Abs(((c >> 8) & 255) - ((prev[i] >> 8) & 255)) + Abs((c & 255) - (prev[i] & 255))
+				; bees flying around barely move an 8x8 average; a turning camera moves it a lot
+				still := (diff / 64 < 12) ? still + 1 : 0
+				if (still >= 2)
+					return
+			}
+			prev := cur
+			Sleep 60
+		}
+	}
 }
-CheckHoneycomb()
-{
-	pBM := Gdip_BitmapFromScreen((windowX + (windowWidth - windowHeight//4)//2) "|" (windowY + windowHeight*5//8) "|" (windowHeight//4) "|" (windowHeight//4))
-	Avg := AverageColorFromImage(pBM)
-	Gdip_DisposeImage(pBM)
-	HSV := ARGBToHSV(Avg)
-	return isHoneycomb(HSV.h, HSV.s, HSV.v)
-}
+
 nm_setShiftLock(state, *){
 	global bitmaps, SC_LShift, ShiftLockEnabled
 
@@ -11609,7 +13505,7 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 	Prev_ShiftLock := ShiftLockEnabled
 	nm_setShiftLock(0)
 
-	GetRobloxClientPos()
+	GetRobloxClientPos(), offsetY := GetYOffset()
 	if (windowWidth = 0)
 		return 2
 	else
@@ -11617,7 +13513,12 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 
 	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
 
+	; the picture is the old font's "Keep Old"; when it fails, the two buttons are looked for (ext_amuletPromptIn)
 	if (Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1)
+		rpos := (SubStr(pos, 1, InStr(pos, ",")-1)+180) "," SubStr(pos, InStr(pos, ",")+1)
+	else if !ext_amuletPromptIn(pBMScreen, &pos, &rpos)
+		pos := ""
+	if (pos != "")
 	{
 		switch decision, 0
 		{
@@ -11629,7 +13530,7 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 			{
 				MouseMove windowX+350, windowY+offsetY+100
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1)
+				if ((Gdip_ImageSearch(pBMScreen, bitmaps["keep"], &pos, , , , , 2, , 2) = 1) || ext_amuletPromptIn(pBMScreen, &pos))
 				{
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)+10, windowY+SubStr(pos, InStr(pos, ",")+1)+10, 5
 					Sleep 200
@@ -11641,13 +13542,13 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 			return 1
 
 			case "replace",2:
-			MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)+190, windowY+SubStr(pos, InStr(pos, ",")+1)+10, 5
+			MouseMove windowX+windowWidth//2-250+SubStr(rpos, 1, InStr(rpos, ",")-1)+10, windowY+SubStr(rpos, InStr(rpos, ",")+1)+10, 5
 			Click
 			Gdip_DisposeImage(pBMScreen)
 			Loop 25
 			{
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY "|500|" windowHeight)
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1)
+				if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1)
 				{
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+SubStr(pos, InStr(pos, ",")+1), 5
 					Click
@@ -11681,7 +13582,7 @@ nm_AmuletPrompt(decision:=0, type:=0, *){
 }
 nm_FindItem(chosenItem, *) {
 	global shiftLockEnabled, bitmaps
-	static items := ["Cog", "Ticket", "SprinklerBuilder", "BeequipCase", "Gumdrops", "Coconut", "Stinger", "Snowflake", "MicroConverter", "Honeysuckle", "Whirligig", "FieldDice", "SmoothDice", "LoadedDice", "JellyBeans", "RedExtract", "BlueExtract", "Glitter", "Glue", "Oil", "Enzymes", "TropicalDrink", "PurplePotion", "SuperSmoothie", "MarshmallowBee", "Sprout", "MagicBean", "FestiveBean", "CloudVial", "NightBell", "BoxOFrogs", "AntPass", "BrokenDrive", "7ProngedCog", "RoboPass", "Translator", "SpiritPetal", "Present", "Treat", "StarTreat", "AtomicTreat", "SunflowerSeed", "Strawberry", "Pineapple", "Blueberry", "Bitterberry", "Neonberry", "MoonCharm", "GingerbreadBear", "AgedGingerbreadBear", "WhiteDrive", "RedDrive", "BlueDrive", "GlitchedDrive", "ComfortingVial", "InvigoratingVial", "MotivatingVial", "RefreshingVial", "SatisfyingVial", "PinkBalloon", "RedBalloon", "WhiteBalloon", "BlackBalloon", "SoftWax", "HardWax", "CausticWax", "SwirledWax", "Turpentine", "PaperPlanter", "TicketPlanter", "FestivePlanter", "PlasticPlanter", "CandyPlanter", "RedClayPlanter", "BlueClayPlanter", "TackyPlanter", "PesticidePlanter", "HeatTreatedPlanter", "HydroponicPlanter", "PetalPlanter", "ThePlanterOfPlenty", "BasicEgg", "SilverEgg", "GoldEgg", "DiamondEgg", "MythicEgg", "StarEgg", "GiftedSilverEgg", "GiftedGoldEgg", "GiftedDiamondEgg", "GiftedMythicEgg", "RoyalJelly", "StarJelly", "BumbleBeeEgg", "BumbleBeeJelly", "RageBeeJelly", "ShockedBeeJelly"]
+	#Include "%A_ScriptDir%\..\lib\data\ItemArray.ahk"
 	GetRobloxClientPos()
 	DetectHiddenWindows 1
 	if windowWidth == 0 {
@@ -11700,6 +13601,35 @@ nm_FindItem(chosenItem, *) {
 		DetectHiddenWindows 0
 		nm_setShiftLock(Prev_ShiftLock)
 		return 0
+	}
+	; find the item by its name with OCR (nm_InventorySearch); the old icon search below is the fallback
+	if (pos := nm_InventorySearch(items[chosenItem])) {
+		; pos[2] is the top of the item's name + 190, measured from windowY+yOffset+150; the picture starts
+		; just above the row and is 97 px tall. If the row is cut off at the bottom of the window (the amount
+		; is shown at the bottom of the row), scroll down a notch at a time until the whole row is visible
+		hwnd := GetRobloxHWND(), nameY := pos[2] - 190
+		Loop 6
+		{
+			GetRobloxClientPos(hwnd)
+			if (windowY + yOffset + 150 + nameY - 12 + 97 <= windowY + windowHeight - 50)
+				break
+			SendEvent "{Click " windowX+30 " " windowY+yOffset+200 " 0}"
+			SendInput "{WheelDown}"
+			Sleep 500 ; let the list finish scrolling
+			if ((y := nm_InventoryLocate(items[chosenItem], hwnd, yOffset)) = "")
+				break
+			nameY := y
+		}
+		GetRobloxClientPos(hwnd)
+		nm_InventoryMouseAway()
+		Sleep 300 ; make sure the row has finished drawing (name and amount) before the picture is taken
+		if WinExist("Status.ahk ahk_class AutoHotkey")
+			SendMessage(0x5559, windowY + yOffset + 150 + nameY - 12, , , , , , , 2000)
+		sleep 1000
+		DetectHiddenWindows 0
+		nm_OpenMenu()
+		nm_setShiftLock(Prev_ShiftLock)
+		return
 	}
 	MouseMove windowX+46, windowY+yOffset+219
 	Loop 60 {
@@ -11825,7 +13755,7 @@ nm_gotoCannon(){
 		CloseRoblox()
 	}
 }
-nm_findHiveSlot(){
+nm_findHiveSlot(convertAfter := 1, forceBalloonConvert := 0){
 	global FwdKey, LeftKey, BackKey, RightKey, RotLeft, RotRight, ZoomIn, ZoomOut, KeyDelay, HiveConfirmed, bitmaps
 
 	hwnd := GetRobloxHWND()
@@ -11864,7 +13794,8 @@ nm_findHiveSlot(){
 			}
 			Sleep 500
 			if nm_ConfirmAtHive() {
-				nm_convert()
+				if convertAfter
+					nm_convert(forceBalloonConvert)
 				break
 			}
 			else
@@ -11886,7 +13817,7 @@ nm_findHiveSlot(){
 nm_Collect(){
 	global GatherFieldBoostedStart, LastGlitter, resetTime
 
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
+	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || (ext_mondoErrandsPaused() && !ba_sipSkips("Mondo")))
 		return
 
 	;MACHINES
@@ -11930,7 +13861,7 @@ nm_Collect(){
 }
 nm_Clock(){
 	global ClockCheck, LastClock
-	if (ClockCheck && (nowUnix()-LastClock)>3600) { ;1 hour
+	if (ClockCheck && (nowUnix()-LastClock)>3600 && !ba_sipSkips("Clock")) { ;1 hour
 		hwnd := GetRobloxHWND()
 		offsetY := GetYOffset(hwnd)
 		GetRobloxClientPos(hwnd)
@@ -11965,12 +13896,30 @@ nm_Blender(){
 	, BlenderItem1, BlenderItem2, BlenderItem3
 	, BlenderTime1, BlenderTime2, BlenderTime3
 	, BlenderAmount1, BlenderAmount2, BlenderAmount3
-	, BlenderCount1, BlenderCount2, BlenderCount3
+	, BlenderCount1, BlenderCount2, BlenderCount3, BlenderClaim
+	, BlenderWait1, BlenderWait2, BlenderWait3
+	, BlenderNext1, BlenderNext2, BlenderNext3
+	static busyTries := 0
 
+	;the Blender sub-tab's mode: None leaves the blender alone; Auto decides
+	;slot 1 from the goals (ba_blenderAutoPlan), the visit itself as in Basic
+	if !ba_blenderMode()
+		return
+	if (ba_blenderMode() = 2)
+		ba_goalsRead(60), ba_blenderAutoPlan()
 	nm_BlenderRotation()
-	TimeForBlender := BlenderTime%LastBlenderRot% - TimerInterval ; due to BlenderTime being calcuted with TimerInterval integrated to fix that we simply subtract it before
+	;a slot is due once its own wait since its last attempt is over
+	live := [], next := [], amount := []
+	loop 3
+		live.Push(ext_blenderSlotLive(BlenderItem%A_Index%, BlenderIndex%A_Index%)), next.Push(BlenderNext%A_Index%), amount.Push(BlenderAmount%A_Index%)
+	pick := ext_blenderPickAt(BlenderRot, live, next, nowUnix())
+	forced := BlenderEnd
 
-	if (BlenderCheck && (nowUnix() - TimeForBlender) > TimerInterval) {
+	;BlenderTime of the last slot to craft is when its batch is done. A trip is
+	;also due with nothing left to craft while that batch is still in the
+	;blender: the run used to end without ever going back for the last one.
+	;Ready in the timers window goes at once, whichever slot it was pressed on.
+	if ext_blenderVisitAt(nowUnix(), BlenderTime%LastBlenderRot%, pick, BlenderClaim, forced) {
 		Loop 2 {
 			hwnd := GetRobloxHWND()
 			offsetY := GetYOffset(hwnd)
@@ -11990,22 +13939,29 @@ nm_Blender(){
 				Sleep 500
 
 				SearchX := windowX+windowWidth//2 - 275, SearchY := windowY+Floor(0.48*windowHeight) - 220, BlenderSS := Gdip_BitmapFromScreen(SearchX "|" SearchY "|550|400")
+				;the pictures are of the old font; since the new one, OCR
+				seen := ext_blenderRead(BlenderSS)
 
-				if (Gdip_ImageSearch(BlenderSS, bitmaps["CancelCraft"], , , , , , 2, , 7) > 0) {
+				if ((Gdip_ImageSearch(BlenderSS, bitmaps["CancelCraft"], , , , , , 2, , 7) > 0) || seen.cancel) {
 					MouseMove windowX+windowWidth//2 + 230, windowY+Floor(0.48*windowHeight) + 130 ; click cancel button
 					Sleep 150
 					Click
 				}
 
-				if (!BlenderEnd && Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , , , , 3, , 6) > 0)
+				busy := (Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , , , , 3, , 6) > 0) || (seen.button = "busy")
+				if (!BlenderEnd && busy)
 				{
+					;how long is left cannot be read, so look again later rather than
+					;on every round as before
+					BlenderTime%LastBlenderRot% := nowUnix() + ext_blenderBusyRetry(busyTries++)
+					IniWrite BlenderTime%LastBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" LastBlenderRot
 					nm_setStatus("Confirmed", "Blender is already in use")
 					MouseMove windowX+windowwidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200
 					Gdip_disposeimage(BlenderSS) ;Close GUI and dispose of bitmap
 					Sleep 150
 					Click
 					break
-				} else if (BlenderEnd && Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , , , , 3, , 6) > 0) {
+				} else if (BlenderEnd && busy) {
 					IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderEnd"
 					BlenderEnd := 0
 					MouseMove windowX+windowWidth//2 - 120, windowY+Floor(0.48*windowHeight) + 120 ; close red craft button
@@ -12013,11 +13969,32 @@ nm_Blender(){
 					Click
 				}
 
-				if (Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftG"], , , , , , 4, , 6) > 0) {
+				if ((Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftG"], , , , , , 4, , 6) > 0) || (seen.button = "done")) {
 					MouseMove windowX+WindowWidth//2 - 120, windowY+Floor(0.48*windowHeight) + 120 ; close green craft button
 					Sleep 150
 					Click
 				}
+				;a Ready pressed while nothing was crafting is answered by this visit
+				;too, or it would force one on every round from now on
+				if BlenderEnd {
+					IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderEnd"
+					BlenderEnd := 0
+				}
+				;nothing is crafting any more, and whatever had finished is claimed
+				busyTries := 0
+				IniWrite (BlenderClaim := 0), "settings\nm_config.ini", "Blender", "BlenderClaim"
+				;Ready crafts the slot it was pressed on, due or not
+				if (forced && live[BlenderRot])
+					pick := BlenderRot
+				if !pick {
+					nm_setStatus("Collected", "Blender")
+					gdip_disposeimage(BlenderSS)
+					MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
+					Sleep 150
+					Click
+					break
+				}
+				BlenderRot := pick
 				gdip_disposeimage(BlenderSS)
 				Sleep 800
 				loop
@@ -12033,22 +14010,23 @@ nm_Blender(){
 						Sleep 200
 						BlenderSS := Gdip_BitmapFromScreen(SearchX "|" SearchY "|553|400")
 						if (Gdip_ImageSearch(BlenderSS, bitmaps["NoItems"], , , , , , 2) > 0) {
-							BlenderItem%BlenderRot% := "None", BlenderAmount%BlenderRot% := 0, BlenderIndex%BlenderRot% := 1, BlenderTime%BlenderRot% := 0
-
-							IniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" BlenderRot
-							IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderRot
-							IniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
-							IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" BlenderRot
-
-							MainGui["BlenderAdd" BlenderRot].Text := ((BlenderItem%BlenderRot% = "None" || BlenderItem%BlenderRot% = "") ? "Add" : "Clear")
-							MainGui["BlenderData" BlenderRot].Text := "(" BlenderAmount%BlenderRot% ") [" ((BlenderIndex%BlenderRot% = "Infinite") ? "∞" : BlenderIndex%BlenderRot%) "]"
-
-							MainGui["BlenderItem" BlenderRot "Picture"].Value := ""
+							;short of ingredients: the slot is kept and tried again later.
+							;Stock Natro cleared it, so the first short visit ended a run
+							;that was meant to keep pace with the ingredients coming in.
+							BlenderNext%BlenderRot% := ext_blenderNextAt(nowUnix(), BlenderWait%BlenderRot%, BlenderAmount%BlenderRot%, 0)
+							next[BlenderRot] := BlenderNext%BlenderRot%
+							IniWrite BlenderNext%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderNext" BlenderRot
+							nm_setStatus("Confirmed", "Blender: not enough for " BlenderItem%BlenderRot% ", next try in " (BlenderNext%BlenderRot% - nowUnix()) // 60 "m")
 							gdip_disposeimage(BlenderSS)
-							nm_BlenderRotation()
-							if !(BlenderCheck)
+							;another slot that is due is looked for on this same visit
+							if !(pick := ext_blenderPickAt(Mod(BlenderRot, 3) + 1, live, next, nowUnix())) {
+								MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
+								Sleep 150
+								Click
 								break 2
-							break
+							}
+							BlenderRot := pick
+							continue
 						}
 						gdip_disposeimage(BlenderSS)
 						MouseMove windowX+windowWidth//2, windowY+Floor(0.48*windowHeight) + 130 ;Open item menu
@@ -12066,39 +14044,37 @@ nm_Blender(){
 
 						nm_setStatus("Collected", "Blender")
 
-						BlenderTime%BlenderRot% := BlenderAmount%BlenderRot% * 300 ;calculate first time variable
-						BlenderTimeTemp := BlenderTime%BlenderRot% ;set up a temporary varible to hold time
-						TempBlenderRot := BlenderRot ; save a temporary rotation holder
-
-						BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add nowunix for time after temporoary varible has been created
-						IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ; save timer to config
-
-						loop {
-							TempBlenderRot := Mod(TempBlenderRot, 3) + 1
-							if (TempBlenderRot = BlenderRot) ;makes sure it doesnt do the already calculated time again
-								break
-
-							if ((BlenderIndex%TempBlenderRot% = "Infinite" || BlenderIndex%TempBlenderRot% > 0) && (BlenderItem%TempBlenderRot% != "None" && BlenderItem%TempBlenderRot% != "")) { ;start time calculation process
-								BlenderTime%TempBlenderRot% := (BlenderAmount%TempBlenderRot% * 300) + BlenderTimeTemp ;add previous time to this one after to show time until its done
-								BlenderTimeTemp := BlenderTime%TempBlenderRot% ;create a new temp for next
-								BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add now unix to it for the counter
-								IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ;save the value to the config for GUI use and Remote control
+						;this batch is done five minutes an item from now, and the other
+						;slots' countdowns follow on from it, each starting no earlier
+						;than its own wait allows
+						BlenderTime%BlenderRot% := nowUnix() + BlenderAmount%BlenderRot% * 300
+						BlenderNext%BlenderRot% := ext_blenderNextAt(nowUnix(), BlenderWait%BlenderRot%, BlenderAmount%BlenderRot%, 1)
+						next[BlenderRot] := BlenderNext%BlenderRot%
+						IniWrite BlenderNext%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderNext" BlenderRot
+						plan := ext_blenderPlanAfter(BlenderRot, BlenderTime%BlenderRot%, live, next, amount)
+						loop 3 {
+							if plan[A_Index] {
+								BlenderTime%A_Index% := plan[A_Index]
+								IniWrite BlenderTime%A_Index%, "settings\nm_config.ini", "Blender", "BlenderTime" A_Index
 							}
 						}
 						TimerInterval := BlenderAmount%BlenderRot% * 300 ;set up time
 						IniWrite BlenderRot, "settings\nm_config.ini", "Blender", "LastBlenderRot" ; define this for GUI and to reset counter as used above
 
-						BlenderRot := Mod(BlenderRot, 3) + 1
-						nm_BlenderRotation()
+						;the repeat is spent by the slot that has just crafted: taken after
+						;rotating, it was the next slot's, which then lost a turn it never had
 						if (BlenderIndex%BlenderRot% != "Infinite") {
 							BlenderIndex%BlenderRot%-- ;subtract from blenderindex for looping only if its a number
-							MainGui["BlenderData" BlenderRot].Text := "(" BlenderAmount%BlenderRot% ") [" ((BlenderIndex%BlenderRot% = "Infinite") ? "∞" : BlenderIndex%BlenderRot%) "]"
+							MainGui["BlenderData" BlenderRot].Text := ext_blenderLabel(BlenderAmount%BlenderRot%, BlenderIndex%BlenderRot%, BlenderWait%BlenderRot%)
 							IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
 						}
+						BlenderRot := Mod(BlenderRot, 3) + 1
+						nm_BlenderRotation()
 						Sleep 100
 						MouseMove windowX+windowWidth//2 + 70, windowY+Floor(0.48*windowHeight) + 130 ;Click Confirm
 						Sleep 150
 						Click
+						IniWrite (BlenderClaim := 1), "settings\nm_config.ini", "Blender", "BlenderClaim"
 						Sleep 100
 						MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
 						Sleep 150
@@ -12111,31 +14087,18 @@ nm_Blender(){
 						Click
 						Sleep 100
 						if (A_Index = 60) {
+							;closed on the first attempt too: left open, it hid the E
+							;prompt from the second, and everything after that from
+							;the rest of the macro
+							MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
+							Sleep 150
+							Click
 							if (z = 2) {
 								nm_setStatus("Failed", "Blender")
-								MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
-								Sleep 150
-								Click
-
-								BlenderTime%BlenderRot% := BlenderAmount%BlenderRot% * 300 ;calculate first time variable
-								BlenderTimeTemp := BlenderTime%BlenderRot% ;set up a temporary varible to hold time
-								TempBlenderRot := BlenderRot ; save a temporary rotation holder
-
-								BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add nowunix for time after temporoary varible has been created
-								IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ; save timer to config
-
-								loop {
-									TempBlenderRot := Mod(TempBlenderRot, 3) + 1
-									if (TempBlenderRot = BlenderRot) ;makes sure it doesnt do the already calculated time again
-										break
-
-									if ((BlenderIndex%TempBlenderRot% = "Infinite" || BlenderIndex%TempBlenderRot% > 0) && (BlenderItem%TempBlenderRot% != "None" && BlenderItem%TempBlenderRot% != "")) { ;start time calculation process
-										BlenderTime%TempBlenderRot% := (BlenderAmount%TempBlenderRot% * 300) + BlenderTimeTemp ;add previous time to this one after to show time until its done
-										BlenderTimeTemp := BlenderTime%TempBlenderRot% ;create a new temp for next
-										BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add now unix to it for the counter
-										IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ;save the value to the config for GUI use and Remote control
-									}
-								}
+								;the item was never found: tried again later, like a slot short
+								;of ingredients
+								BlenderNext%BlenderRot% := ext_blenderNextAt(nowUnix(), BlenderWait%BlenderRot%, BlenderAmount%BlenderRot%, 0)
+								IniWrite BlenderNext%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderNext" BlenderRot
 							}
 							break
 						}
@@ -12143,9 +14106,24 @@ nm_Blender(){
 				}
 			}
 		}
+		;whatever happened above, the window is not left over the screen. Looked
+		;for once it has had time to close, or a closing one would be clicked again
+		Sleep 500
+		GetRobloxClientPos()
+		BlenderSS := Gdip_BitmapFromScreen(windowX+windowWidth//2 - 275 "|" windowY+Floor(0.48*windowHeight) - 220 "|550|400")
+		if ext_blenderRead(BlenderSS).open {
+			nm_setStatus("Warning", "Blender window left open, closing it")
+			MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200 ;Close GUI
+			Sleep 150
+			Click
+		}
+		Gdip_DisposeImage(BlenderSS)
 		IniWrite TimerInterval, "settings\nm_config.ini", "Blender", "TimerInterval"
 		IniWrite BlenderRot, "settings\nm_config.ini", "Blender", "BlenderRot"
-		IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
+		;Auto's slot 1 lives in memory only (ba_blenderAutoPlan): its "Infinite"
+		;written here would replace the user's own Basic slot
+		if (ba_blenderMode() != 2)
+			IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
 	}
 }
 nm_BlenderRotation() {
@@ -13441,7 +15419,7 @@ nm_StickerPrinter(){
 				loop 16 {
 					sleep 250
 					pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
+					if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1) {
 						MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)-50, windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 						sleep 150
 						Click
@@ -13472,7 +15450,9 @@ nm_Boost(){
 	if(nm_NightInterrupt() || nm_MondoInterrupt())
 		return
 
-	nm_StickerStack()
+	;with the interrupt on, the stack is placed the moment it comes due instead
+	if !StickerStackInterruptCheck
+		nm_StickerStack()
 
 	if ((QuestBoostCheck = 0) && QuestGatherField && (QuestGatherField != "None"))
 		return
@@ -13482,13 +15462,22 @@ nm_Boost(){
 	nm_shrine()
 	nm_toAnyBooster()
 }
-nm_StickerStack(){
+nm_StickerStack(resetBeforeTravel := 1){
 	global StickerStackCheck, LastStickerStack, StickerStackItem, StickerStackMode, StickerStackTimer, StickerStackHive, StickerStackCub, StickerStackVoucher, SC_E, bitmaps
+	global StickerStackInterruptCheck
 
 	if (StickerStackCheck && (nowUnix()-LastStickerStack)>StickerStackTimer) {
-		loop 2 {
-			nm_Reset()
-			nm_setStatus("Traveling", "Sticker Stack" ((A_Index > 1) ? " (Attempt 2)" : ""))
+		;With the interrupt on: no convert on the way - the stack is the errand,
+		;and converting comes after it, under the stack - and five tries, as in
+		;DefinetlyNotRay's version. With it off, stock Natro's trip: a reset that
+		;converts, and two tries. The interrupt's way of going used to apply to
+		;everybody, and only the interrupt is meant to change anything.
+		loop (StickerStackInterruptCheck ? 5 : 2) {
+			if (resetBeforeTravel && StickerStackInterruptCheck)
+				nm_Reset(2, 2000, 0, 1)
+			else if resetBeforeTravel
+				nm_Reset()
+			nm_setStatus("Traveling", "Sticker Stack" ((A_Index > 1) ? " (Attempt " A_Index ")" : ""))
 
 			nm_gotoCollect("stickerstack")
 			GetRobloxClientPos()
@@ -13500,32 +15489,22 @@ nm_StickerStack(){
 				sendinput "{" SC_E " up}"
 				sleep 500 ;//todo: wait for GUI with timeout instead of fixed time
 
-				; detect stack boost time
+				; detect stack boost time (OCR reads the mm:ss in the "Your Stack Boost" panel; retried in case the menu is still opening)
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-275 "|" windowY+4*windowHeight//10 "|550|220")
-				Loop 1 {
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["stickerstackdigits"][")"], &pos, 275, , , 45, 20) = 1) {
-						x := SubStr(pos, 1, InStr(pos, ",")-1)
-						(digits := Map()).Default := ""
-						Loop 10 {
-							n := 10-A_Index
-							Gdip_ImageSearch(pBMScreen, bitmaps["stickerstackdigits"][n], &pos, x, , , 45, 20, , , 4, , "`n")
-							Loop Parse pos, "`n"
-								if (A_Index & 1)
-									digits[Integer(A_LoopField)] := n
-						}
-
-						num := ""
-						for x,y in digits
-							num .= y
-
-						if ((StrLen(num) = 4) && (SubStr(num, 4) = "0")) { ; check valid time before updating
-							nm_setStatus("Detected", "Stack Boost Time: " hmsFromSeconds(time := 60 * SubStr(num, 1, 2) + SubStr(num, 3)))
-							if (StickerStackMode = 0)
-								StickerStackTimer := time
-							break
-						}
+				Loop 3 {
+					if ((time := nm_OCRReadTime(pBMScreen, 275, "stickerstack_fail")) != "") {
+						nm_setStatus("Detected", "Stack Boost Time: " hmsFromSeconds(time))
+						if (StickerStackMode = 0)
+							StickerStackTimer := time
+						break
 					}
-					nm_setStatus("Error", "Unable to detect Stack Boost time!")
+					if (A_Index = 3) {
+						nm_setStatus("Error", "Unable to detect Stack Boost time!")
+						break
+					}
+					Sleep 400
+					Gdip_DisposeImage(pBMScreen)
+					pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-275 "|" windowY+4*windowHeight//10 "|550|220")
 				}
 
 				; check if sticker is available to donate
@@ -13558,7 +15537,7 @@ nm_StickerStack(){
 				loop 16 {
 					sleep 250
 					pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
+					if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1) {
 						MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1)-50, windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 						sleep 150
 						Click
@@ -13814,7 +15793,9 @@ nm_toBooster(location){
 	static blueBoosterFields:=["Pine Tree", "Bamboo", "Blue Flower", "Stump"], redBoosterFields:=["Rose", "Strawberry", "Mushroom", "Pepper"], mountainBoosterfields:=["Cactus", "Pumpkin", "Pineapple", "Spider", "Clover", "Dandelion", "Sunflower"], coconutBoosterfields:=["Coconut"]
 	
 	Loop 2 {
-		nm_Reset(0)
+		;with the blue booster interrupt on, the trip is timed to land as the
+		;cooldown ends and a convert on the way would make it minutes late
+		nm_Reset(0, 2000, !((location = "blue") && BlueBoosterInterruptCheck))
 		nm_setStatus("Traveling", ((location="Mountain") ? "Mountain Top Booster" : StrTitle(location) " Field Booster") . ((A_Index=2) ? " (Attempt 2)" : ""))
 		(location="coconut") ? (nm_gotoCollect("coconutdis")) : (nm_gotoBooster(location))
 		if (nm_imgSearch("e_button.png",30,"high")[1] = 0) {
@@ -13826,6 +15807,12 @@ nm_toBooster(location){
 				LastCoconutDis:=nowUnix(), IniWrite(LastCoconutDis, "settings\nm_config.ini", "Collect", "LastCoconutDis")
 			else
 				Last%location%Boost:=nowUnix(), IniWrite(Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost")
+			;the blue booster is on a clock of its own, watched by the interrupt,
+			;and its fifteen minutes count from the press for the extensions that
+			;time the boost. With all three off, stock Natro: the boost is counted
+			;from the first trip in the boosted field, and nothing else changes
+			if ((location = "blue") && (BlueBoosterInterruptCheck || PFieldBoosted || PreGlitterCheck))
+				ext_blueBoosterUsed()
 			
 			nm_createWalk((location = "mountain") ? nm_Walk(8, LeftKey) : (location = "red") ? nm_Walk(8, BackKey) : nm_Walk(8, RightKey))
 			KeyWait "F14", "D T5 L"
@@ -13838,6 +15825,8 @@ nm_toBooster(location){
 					if nm_fieldBoostCheck(v, 1)
 					{
 						nm_setStatus("Boosted", v), RecentFBoost := v
+						;remembered, so every trip until the boost ends comes back here
+						ext_boostChaseRemember(v, (location = "blue") ? LastBlueBoostUse : nowUnix())
 						break 2
 					}
 
@@ -13857,6 +15846,9 @@ nm_toBooster(location){
 			} else {
 				Last%location%Boost:=nowUnix()-1500
 				IniWrite Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost"
+				;the interrupt's own retry; without it, stock Natro's backdate above
+				if ((location = "blue") && BlueBoosterInterruptCheck)
+					ext_blueBoosterFailed()
 			}
 		}
 	}
@@ -14134,8 +16126,10 @@ nm_Bugrun(){
 		, TotalBossKills, SessionBossKills, TotalBugKills, SessionBugKills
 		, KingBeetleAmuletMode, ShellAmuletMode
 
-	;interrupts
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || nm_BeesmasInterrupt() || nm_MemoryMatchInterrupt())
+	;interrupts - the collect round's two only while it can still come, or a
+	;sipping that leaves it out would hold the bug run for as long as it lasts
+	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt()
+		|| ((nm_BeesmasInterrupt() || nm_MemoryMatchInterrupt()) && !ba_sipSkips("Collect")))
 		return
 
 	nm_setShiftLock(0)
@@ -16307,6 +18301,14 @@ nm_Mondo(){
 	global MondoBuffCheck, PMondoGuid, LastGuid, MondoAction, LastMondoBuff, PMondoGuidComplete, GatherFieldBoostedStart, LastGlitter
 	if nm_NightInterrupt()
 		return
+	;the bug run calls this too, so the sipping's own choice is kept here
+	if ba_sipSkips("Mondo")
+		return
+	if ext_mondoInterrupt()
+		return
+	;the buff is the interrupt's job when it is on, from :59 rather than :00
+	if ((MondoInterruptCheck = 1) && (MondoBuffCheck = 1) && (MondoAction = "Buff"))
+		return
 	if nm_MondoInterrupt(){
 		mondobuff := nm_imgSearch("mondobuff.png",50,"buff")
 		If (mondobuff[1] = 0) {
@@ -16514,13 +18516,27 @@ nm_GoGather(){
 		, BlackQuestCheck, BrownQuestCheck, BuckoQuestCheck, RileyQuestCheck, PolarQuestCheck
 		, BlackQuestComplete, BrownQuestComplete, BuckoQuestComplete, RileyQuestComplete, PolarQuestComplete
 
+	;a fleet follower is never called away to any of these - its one job is the
+	;main's field, see ext_fleetResident
+	resident := ext_fleetResident()
 	;VICIOUS BEE
-	if nm_NightInterrupt()
+	if (!resident && nm_NightInterrupt())
 		return
 	;MONDO
-	if nm_MondoInterrupt()
+	if (!resident && nm_MondoInterrupt())
 		return
-	if !(nm_GatherBoostInterrupt()){
+	;MONDO SPAWN
+	if (!resident && ext_mondoInterrupt())
+		return
+	;STICKER STACK
+	if (!resident && ext_stickerStackInterrupt())
+		return
+	;BLUE BOOSTER
+	if (!resident && ext_blueBoosterReady()) {
+		nm_toBooster("blue")
+		return
+	}
+	if (!resident && !nm_GatherBoostInterrupt()){
 		;BUGS GatherInterruptCheck
 		if nm_BugrunInterrupt()
 			return
@@ -16537,10 +18553,41 @@ nm_GoGather(){
 	;FIELD OVERRIDES
 	global fieldOverrideReason:="None"
 	loop 1 {
+		;fleet follow override: a follower gathers whatever field the main is
+		;farming, ahead of its own configured field and every other override -
+		;standing in the main's field is the whole of its job. A change of field
+		;does not wait for this: the gather loop cuts the trip short within a
+		;quarter of a second, see ext_fleetFollowMoved, and this is where the
+		;next trip picks the new field up. fieldOverrideReason stays "None" on
+		;purpose: the follower then farms this field byte-for-byte like one of
+		;its own, boost detection and gather-start hotkeys included.
+		if (followField := ext_fleetFollowTarget()) {
+			FieldName:=followField
+			FieldPattern:=FieldDefault[FieldName]["pattern"]
+			FieldPatternSize:=FieldDefault[FieldName]["size"]
+			FieldPatternReps:=FieldDefault[FieldName]["width"]
+			FieldPatternShift:=FieldDefault[FieldName]["shiftlock"]
+			FieldPatternInvertFB:=FieldDefault[FieldName]["invertFB"]
+			FieldPatternInvertLR:=FieldDefault[FieldName]["invertLR"]
+			;no time limit: a follower leaves the main's field when its bag is
+			;full or the main moves, and a clock is neither - a day stands for
+			;never without a branch in the loop condition
+			FieldUntilMins:=1440
+			FieldUntilPack:=FieldDefault[FieldName]["percent"]
+			FieldReturnType:=FieldDefault[FieldName]["convert"]
+			FieldSprinklerLoc:=FieldDefault[FieldName]["sprinkler"]
+			FieldSprinklerDist:=FieldDefault[FieldName]["distance"]
+			FieldRotateDirection:=FieldDefault[FieldName]["camera"]
+			FieldRotateTimes:=FieldDefault[FieldName]["turns"]
+			FieldDriftCheck:=FieldDefault[FieldName]["drift"]
+			break
+		}
 		;boosted field override
 		if(BoostChaserCheck){
 
-			BoostChaserField:="None"
+			;a boost already found is farmed until it ends, whether or not its icon
+			;is recognised this time - see ext_boostChaseField
+			BoostChaserField:=ext_boostChaseField()
 			blueBoosterFields		:=Map("PineTreeBoosterCheck","Pine Tree", "BambooBoosterCheck","Bamboo", "BlueFlowerBoosterCheck","Blue Flower", "StumpBoosterCheck","Stump")
 			redBoosterFields		:=Map("RoseBoosterCheck","Rose", "StrawberryBoosterCheck","Strawberry", "MushroomBoosterCheck","Mushroom", "PepperBoosterCheck","Pepper")
 			mountainBoosterfields	:=Map("CactusBoosterCheck","Cactus", "PumpkinBoosterCheck","Pumpkin", "PineappleBoosterCheck","Pineapple", "SpiderBoosterCheck","Spider", "CloverBoosterCheck","Clover", "DandelionBoosterCheck","Dandelion", "SunflowerBoosterCheck","Sunflower")
@@ -16548,6 +18595,8 @@ nm_GoGather(){
 			otherFields				:=["Mountain Top"]
 
 			loop 1 {
+				if(BoostChaserField!="none")
+					break
 				for i, location in ["blue", "mountain", "red", "coconut"] {
 					for k, v in %location%BoosterFields {
 						if((nm_fieldBoostCheck(v, 1)) && (%k%)) {
@@ -16588,11 +18637,12 @@ nm_GoGather(){
 				if ((nowUnix()-GatherFieldBoostedStart>900) && (nowUnix()-LastGlitter>900)) {
 					GatherFieldBoostedStart:=nowUnix()
 				}
+				ext_boostChaseRemember(BoostChaserField, GatherFieldBoostedStart)
 				break
 			}
 		}
-		;questing override
-		if((BlackQuestCheck || BrownQuestCheck || BuckoQuestCheck || RileyQuestCheck || PolarQuestCheck) && (QuestGatherField && QuestGatherField!="None")){
+		;questing override - never on a follower, which takes no quests
+		if(!resident && (BlackQuestCheck || BrownQuestCheck || BuckoQuestCheck || RileyQuestCheck || PolarQuestCheck) && (QuestGatherField && QuestGatherField!="None")){
 			fieldOverrideReason:="Quest"
 			thisfield:=QuestGatherField
 			if(QuestGatherField=FieldName1) {
@@ -16632,7 +18682,7 @@ nm_GoGather(){
 		}
 		;Gather in manual planters field override
 
-		if((MPlanterGatherA) && (PlanterMode = 1)) {
+		if(!resident && (MPlanterGatherA) && (PlanterMode = 1)) {
 
 			; define available planter gather slots/fields: selected by user for planter gather, with planter in field, and not 'holding at full grown'
 			(eligible := []).Length := 3
@@ -16692,7 +18742,7 @@ nm_GoGather(){
 		}
 
 		;Gather in planters+ field override
-		if((gotoPlanterField) && (PlanterMode = 2)){
+		if(!resident && (gotoPlanterField) && (PlanterMode = 2)){
 			Loop 3{
 				inverseIndex:=(4-A_Index)
 				If(PlanterField%inverseIndex%="dandelion" || PlanterField%inverseIndex%="sunflower" || PlanterField%inverseIndex%="mushroom" || PlanterField%inverseIndex%="blue flower" || PlanterField%inverseIndex%="clover" || PlanterField%inverseIndex%="strawberry" || PlanterField%inverseIndex%="spider" || PlanterField%inverseIndex%="bamboo" || PlanterField%inverseIndex%="pineapple" || PlanterField%inverseIndex%="stump" || PlanterField%inverseIndex%="cactus" || PlanterField%inverseIndex%="pumpkin" || PlanterField%inverseIndex%="pine tree" || PlanterField%inverseIndex%="rose" || PlanterField%inverseIndex%="mountain top" || PlanterField%inverseIndex%="pepper" || PlanterField%inverseIndex%="coconut"){
@@ -16733,6 +18783,9 @@ nm_GoGather(){
 		FieldDriftCheck:=FieldDriftCheck%CurrentFieldNum%
 	}
 	nm_updateAction("Gather")
+	;a fleet resident follows the main here and nowhere else - this is the farm
+	;path, and a planter or booster trip is a different function entirely
+	ext_fleetReportField(FieldName)
 	;close all menus
 	nm_OpenMenu()
 	;reset
@@ -16865,7 +18918,13 @@ nm_GoGather(){
 	if(FieldPatternShift) {
 		nm_setShiftLock(1)
 	}
-	while(((nowUnix()-gatherStart)<(FieldUntilMins*60)) || (PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)<840) || (PFieldBoostExtend && (nowUnix()-GatherFieldBoostedStart)<1800 && (nowUnix()-LastGlitter)<900) || (PFieldGuidExtend && FieldGuidDetected && (nowUnix()-gatherStart)<(FieldUntilMins*60+PFieldGuidExtend*60) && (nowUnix()-GatherFieldBoostedStart)>900 && (nowUnix()-LastGlitter)>900) || (PPopStarExtend && HasPopStar && PopStarActive)){
+	;With Glitter Extend a trip ends on its own time limit, boosted or not: the
+	;lease is renewed from the convert instead (ext_boostLeaseConvertRenew), as
+	;DefinetlyNotRay has it, so standing in the field to wait for it is no longer
+	;needed. The next trip comes back to the boosted field because the field is
+	;remembered - see ext_boostChaseField. Without that half, the boost was farmed
+	;for one trip and then left whenever its icon was not recognised.
+	while(((nowUnix()-gatherStart)<(FieldUntilMins*60)) || (PFieldGuidExtend && FieldGuidDetected && (nowUnix()-gatherStart)<(FieldUntilMins*60+PFieldGuidExtend*60) && (nowUnix()-GatherFieldBoostedStart)>900 && (nowUnix()-LastGlitter)>900) || (PPopStarExtend && HasPopStar && PopStarActive)){
 		if !fieldPatternShift
 			MouseMove windowX+350, windowY+GetYOffset()+100
 		if(!DisableToolUse)
@@ -16875,17 +18934,57 @@ nm_GoGather(){
 		while ((GetKeyState("F14") && (A_Index <= 3600)) || (A_Index = 1)) { ; timeout 3m
 			;use glitter
 			if (Mod(A_Index, 20) = 1) { ; every 1s
-				if(PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)>525 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none" && fieldOverrideReason="None") { ;between 9 and 15 mins (-minus an extra 15 seconds)
-					Send "{" GlitterKey "}"
-					LastGlitter:=nowUnix()
-					IniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
-				}
+				;standing in the field with nothing else to do, so wait for the last
+				;thirty seconds and carry the most boost forward
+				if ext_preGlitterDue(FieldName)
+					ext_preGlitterFire(FieldName)
+				else if ext_boostLeaseGatherWindow()
+					ext_boostLeaseRenew(FieldName, "Glitter Extend")
 				nm_autoFieldBoost(FieldName)
 				nm_fieldBoostGlitter()
 			}
 
 			;high priority interrupts
 			if (Mod(A_Index, 5) = 1) { ; every 250ms
+				;an amulet chosen on Discord was clicked mid-trip, after letting go of
+				;the mouse this trip holds down - see extensions\amulet.ahk
+				if ext_amuletCutTrip(0) {
+					interruptReason := "Amulet chosen"
+					break
+				}
+				;the main moved, and a follower goes with it now rather than at
+				;the end of the trip - every second spent here is a second out of
+				;the main's field
+				if ext_fleetFollowMoved(FieldName) {
+					interruptReason := "Following the main"
+					break
+				}
+				;a guid that has reached its threshold stops here: every token
+				;more is a chance of the star going off in the reserve
+				if ext_fleetGuidHeld() {
+					interruptReason := "Guiding star charged"
+					break
+				}
+				;Mondo and the stack go straight from the field. Walking home and
+				;converting first is minutes, and both are on a clock that does
+				;not wait: the minute before the spawn, the moment the stack is up.
+				if (!resident && ext_mondoDue()) {
+					ext_gatherAbandon()
+					ext_mondoInterrupt()
+					return
+				}
+				if (!resident && ext_stickerStackGatherDue()) {
+					ext_gatherAbandon()
+					ext_stickerStackInterrupt(1, 1)
+					return
+				}
+				;straight from the field as well: the forty seconds it leaves early
+				;are the reset and the walk to the booster, nothing else
+				if (!resident && ext_blueBoosterReady()) {
+					ext_gatherAbandon()
+					nm_toBooster("blue")
+					return
+				}
 				if DisconnectCheck() {
 					interruptReason := "Disconnect"
 					break
@@ -16894,7 +18993,7 @@ nm_GoGather(){
 					interruptReason := "You Died!"
 					break
 				}
-				if nm_NightInterrupt() {
+				if (!resident && nm_NightInterrupt()) {
 					interruptReason := "Night"
 					break
 				}
@@ -16909,11 +19008,10 @@ nm_GoGather(){
 					} else if ((nowUnix()-LastMicroConverter)>10) {
 						interruptReason := "Backpack exceeds " .  FieldUntilPack . " percent"
 						;use glitter early if boosted and close to glitter time
-						if(PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)>600 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none" && (fieldOverrideReason="None" || fieldOverrideReason="Boost")){ ;between 10 and 15 mins
-							Send "{" GlitterKey "}"
-							LastGlitter:=nowUnix()
-							IniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
-						}
+						;about to walk off to convert, so take the wider window: the
+						;lease would run out during the trip otherwise
+						if ext_boostLeaseBackpackWindow()
+							ext_boostLeaseRenew(FieldName, "Glitter Extend")
 						break
 					}
 				}
@@ -16932,10 +19030,17 @@ nm_GoGather(){
 					break
 				}
 				;mondo
-				if nm_MondoInterrupt(){
+				if (!resident && nm_MondoInterrupt()){
 					interruptReason := "Mondo"
 					if (PMondoGuidComplete)
 						PMondoGuidComplete:=0
+					;with Mondo Interrupt on, Natro's own Mondo is gone to from
+					;the field too, rather than after a walk home and a convert
+					if MondoInterruptCheck {
+						ext_gatherAbandon()
+						ext_mondoInterrupt()
+						return
+					}
 					break
 				}
 			}
@@ -16966,29 +19071,34 @@ nm_GoGather(){
 						nm_PlanterTimeUpdate(FieldName, 0)
 						MPlanterGatherDetectionTime := nowUnix()
 					}
-					;interrupt if
-					if (((nowUnix() >= PlanterHarvestTime1) && (eligible.Has(1))) || ((nowUnix() >= PlanterHarvestTime2) && (eligible.Has(2))) || ((nowUnix() >= PlanterHarvestTime3) && (eligible.Has(3)))) {
+					;interrupt if - not from :55 to :00, when the planter round is held
+					;for Mondo (ext_mondoErrandsPaused): the trip would end for nothing
+					if (!ext_mondoErrandsPaused() && (((nowUnix() >= PlanterHarvestTime1) && (eligible.Has(1))) || ((nowUnix() >= PlanterHarvestTime2) && (eligible.Has(2))) || ((nowUnix() >= PlanterHarvestTime3) && (eligible.Has(3))))) {
 						interruptReason := "Planter Harvest"
 						break
 					}
 				}
 				;Coconut (Paper) interrupt: the reserved planter comes due on its own
 				;schedule, and a gather session can run long enough to leave it sitting
-				;grown for the best part of an hour
-				if (CoconutPaperCheckInterrupt && ba_isReservedSlot(CoconutPaperSlot)
-					&& (PlanterField3 != "None") && (nowUnix() >= PlanterHarvestTime3)) {
+				;grown for the best part of an hour.
+				;Not from :55 to :00, when ba_planter is held for Mondo: the trip ended,
+				;the macro walked home, found the round held and came straight back, to
+				;be stopped again half a minute later - 94 times on one install, four
+				;in a row at worst, until Mondo took over.
+				if (!resident && CoconutPaperCheckInterrupt && ba_isReservedSlot(CoconutPaperSlot)
+					&& (PlanterField3 != "None") && (nowUnix() >= PlanterHarvestTime3) && !ext_mondoErrandsPaused()) {
 					interruptReason := "Paper Planter"
 					break
 				}
-				if nm_BugrunInterrupt() {
+				if (!resident && nm_BugrunInterrupt()) {
 					interruptReason := "Kill Bugs"
 					break
 				}
-				if nm_BeesmasInterrupt() {
+				if (!resident && nm_BeesmasInterrupt()) {
 					interruptReason := "Beesmas Machine"
 					break
 				}
-				if nm_MemoryMatchInterrupt() {
+				if (!resident && nm_MemoryMatchInterrupt()) {
 					interruptReason := "Memory Match"
 					break
 				}
@@ -16998,7 +19108,9 @@ nm_GoGather(){
 
 		Click "Up"
 		if interruptReason {
-			bypass := (interruptReason ~= "i)Disconnect|You Died!|Night|Inactive Honey")
+			;a follower leaving for the main's new field is reset to the hive at
+			;the top of the next trip, so walking home first would only delay it
+			bypass := (interruptReason ~= "i)Disconnect|You Died!|Night|Inactive Honey|Following the main")
 			if (!bypass && InStr(patterns[FieldPattern], ";@NoInterrupt"))
 				KeyWait "F14", "T180 L"
 			break
@@ -17106,6 +19218,7 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 			nm_CameraRotation(Dir, count) {
 				Static LR := 0, UD := 0, init := OnExit((*) => send("{" Rot%(LR > 0 ? "Left" : "Right")% " " Mod(Abs(LR), 8) "}{" Rot%(UD > 0 ? "Up" : "Down")% " " Abs(UD) "}"), -1)
 				send "{" Rot%Dir% " " count "}"
+			nm_WaitCameraStill()
 				Switch Dir,0 {
 					Case "Left": LR -= count
 					Case "Right": LR += count
@@ -17170,6 +19283,11 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 
 	if WinExist("ahk_pid " currentWalk.pid " ahk_class AutoHotkey")
 		nm_endWalk()
+
+	; Roblox animates camera turns, so walking straight after a turn key goes in the wrong direction until the
+	; turn finishes. After every line that turns the camera, wait until the camera has stopped moving
+	; (a line that also holds a movement key down, e.g. "{RotRight 3}{w down}", moves on purpose and is left alone)
+	movement := RegExReplace(movement, 'im)^(?![^\r\n]*Key " down\})([ \t]*send[ \t]*\(?[ \t]*"[^\r\n]*\bRot(?:Left|Right|Up|Down)\b[^\r\n]*?)[ \t]*\r?$', "$1`r`nnm_WaitCameraStill()")
 
 	script :=
 	(
@@ -17330,14 +19448,21 @@ nm_loot(length, reps, direction, tokenlink:=0){ ; length in tiles instead of ms 
 	}
 	nm_endWalk()
 }
-nm_convert(){
+nm_convert(forceBalloonConvert := 0){
 	global AFBrollingDice, AFBuseGlitter, AFBuseBooster, CurrentField, HiveConfirmed, EnzymesKey, LastEnzymes
 		, ConvertStartTime, TotalConvertTime, SessionConvertTime
 		, BackpackPercent, BackpackPercentFiltered
 		, PFieldBoosted, GatherFieldBoosted, GatherFieldBoostedStart, LastGlitter, GlitterKey
+		, EnzymesBoostedOnly
 		, GameFrozenCounter, LastConvertBalloon, ConvertBalloon, ConvertMins, HiveBees, ConvertGatherFlag
 
 	if (nm_NightInterrupt() || nm_MondoInterrupt())
+		return
+	;a balloon convert runs ten minutes and will straddle the hour sooner or
+	;later, so the spawn has to be checked here as well as before a trip
+	if ext_mondoInterrupt()
+		return
+	if ext_stickerStackInterrupt(1, 0)
 		return
 
 	hwnd := GetRobloxHWND()
@@ -17348,7 +19473,7 @@ nm_convert(){
 		Gdip_DisposeImage(pBMScreen)
 		return
 	}
-	if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) {
+	if ((Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) || nm_OCRMakeHoney(pBMScreen)) {
 		SendInput "{" SC_E " down}"
 		Sleep 100
 		SendInput "{" SC_E " up}"
@@ -17370,10 +19495,12 @@ nm_convert(){
 			if (disconnectcheck()) {
 				return
 			}
-			if (PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)>780 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none") {
-				nm_setStatus("Interrupted", "Field Boosted")
+			if ext_stickerStackInterrupt(1, 0)
 				return
-			}
+			;the last minute of the lease: walk out, glitter, walk back and carry on
+			ext_boostLeaseConvertRenew(FieldName)
+			if ext_mondoInterrupt()
+				return
 			inactiveHoney := (nm_activeHoney() = 0) ? inactiveHoney + 1 : 0
 			if (BackpackConvertTime>60 && inactiveHoney>30) {
 				nm_setStatus("Interrupted", "Inactive Honey")
@@ -17382,7 +19509,7 @@ nm_convert(){
 			}
 			GetRobloxClientPos(hwnd)
 			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1) {
+			if ((Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1) || nm_OCRMakeHoney(pBMScreen)) {
 				SendInput "{" SC_E " down}"
 				Sleep 100
 				SendInput "{" SC_E " up}"
@@ -17398,7 +19525,7 @@ nm_convert(){
 		nm_setStatus("Converting", "Backpack Emptied`nTime: " duration)
 	}
 	;empty balloon
-	if((ConvertBalloon="always") || (ConvertBalloon="Every" && (nowUnix() - LastConvertBalloon)>(ConvertMins*60)) || (ConvertBalloon="Gather" && (ConvertGatherFlag=1 || (nowUnix() - LastConvertBalloon)>2700))) {
+	if(forceBalloonConvert || (ConvertBalloon="always") || (ConvertBalloon="Every" && (nowUnix() - LastConvertBalloon)>(ConvertMins*60)) || (ConvertBalloon="Gather" && (ConvertGatherFlag=1 || (nowUnix() - LastConvertBalloon)>2700))) {
 		ConvertGatherFlag := 0
 		;balloon check
 		strikes:=0
@@ -17410,6 +19537,8 @@ nm_convert(){
 				nm_setStatus("Converting", "Balloon Refreshed")
 				IniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
 				PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
+				if ext_stickerStackInterrupt(1, 0)
+					return
 				strikes := 10
 				break
 			}
@@ -17428,11 +19557,24 @@ nm_convert(){
 					nm_setStatus("Interrupted", "AFB")
 					return
 				}
+				if ext_mondoInterrupt()
+					return
+				if ext_stickerStackInterrupt(1, 0)
+					return
 				inactiveHoney := (nm_activeHoney() = 0) ? inactiveHoney + 1 : 0
-				if(((EnzymesKey!="none") && (!PFieldBoosted || (PFieldBoosted && GatherFieldBoosted))) && (nowUnix()-LastEnzymes)>600 && (inactiveHoney = 0)) {
+				;An enzyme is worth far more spent on a boosted convert than on a
+				;plain one, so holding it back until the field is boosted is the
+				;point of the switch. The boost is read through the lease rather
+				;than through GatherFieldBoosted, which is a detection flag and
+				;says nothing about a boost that Glitter Extend has renewed since.
+				if ((EnzymesKey != "none")
+					&& (!EnzymesBoostedOnly || nm_GatherBoostInterrupt())
+					&& ((nowUnix() - LastEnzymes) > 600)
+					&& (inactiveHoney = 0)) {
 					Send "{" EnzymesKey "}"
-					LastEnzymes:=nowUnix()
+					LastEnzymes := nowUnix()
 					IniWrite LastEnzymes, "settings\nm_config.ini", "Boost", "LastEnzymes"
+					nm_setStatus("Converting", "Balloon`nUsed Enzyme")
 				}
 				if (BalloonConvertTime>60 && inactiveHoney>30) {
 					nm_setStatus("Interrupted", "Inactive Honey")
@@ -17442,17 +19584,18 @@ nm_convert(){
 				if (disconnectcheck()) {
 					return
 				}
-				if ((PFieldBoosted = 1) && (nowUnix()-GatherFieldBoostedStart)>780 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none") {
-					nm_setStatus("Interrupted", "Field Boosted")
+				if ext_stickerStackInterrupt(1, 0)
 					return
-				}
+				ext_boostLeaseConvertRenew(FieldName)
+				if ext_mondoInterrupt()
+					return
 				GetRobloxClientPos(hwnd)
 				if (Mod(A_Index, 30) = 0) {
 					MouseMove windowX+windowWidth-30, windowY+offsetY+16
 					click
 				}
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1) {
+				if ((Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1) || nm_OCRMakeHoney(pBMScreen)) {
 					SendInput "{" SC_E " down}"
 					Sleep 100
 					SendInput "{" SC_E " up}"
@@ -17461,10 +19604,18 @@ nm_convert(){
 					|| (Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, windowHeight-offsetY-36-400, , , 40, , 3) = 1)) {
 					Gdip_DisposeImage(pBMScreen)
 					ballooncomplete:=1
+					if ext_stickerStackInterrupt(1, 0)
+						return
 					break
 				}
 				Gdip_DisposeImage(pBMScreen)
-				Sleep 1000
+				;the second between two looks is watched as well: a stack that
+				;comes due goes on within a tenth of a second, not a second later
+				Loop 10 {
+					Sleep 100
+					if ext_stickerStackInterrupt(1, 0)
+						return
+				}
 			}
 			if(ballooncomplete){
 				duration := DurationFromSeconds(BalloonConvertTime, "mm:ss")
@@ -17887,6 +20038,11 @@ DisconnectCheck(testCheck := 0)
 				nm_setStatus("Error", ServerLabels[index] " Invalid")
 		}
 	}
+	; a fleet macro the coordinator sent to another server goes there first
+	if ((fleetLink := ext_fleetReconnectLink()) != "") {
+		(PossibleServers[1] := Map()).CaseSense := 0, PossibleServers[1]["link"] := fleetLink
+		PossibleServers[1]["code"] := servers_LinkParts(fleetLink).code, PossibleServers[1]["type"] := servers_LinkParts(fleetLink).type
+	}
 	; public server
 	PossibleServers[0] := Map("type", "None", "code", "")
 
@@ -18039,6 +20195,7 @@ DisconnectCheck(testCheck := 0)
 				PostSubmacroMessage("Status", 0x5553, 10, 6)
 			}
 			PostSubmacroMessage("Status", 0x5552, 221, (server = 0))
+			ext_fleetReconnected((server >= 1) ? PossibleServers[server]["link"] : "")
 
 			if (testCheck || (nm_claimHiveSlot() = 1))
 				return 1
@@ -18922,7 +21079,7 @@ nm_QuestRotate(){
 
 	if ((BlackQuestCheck=0) && (BrownQuestCheck=0) && (BuckoQuestCheck=0) && (RileyQuestCheck=0) && (HoneyQuestCheck=0) && (PolarQuestCheck=0))
 		return
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
+	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || ext_mondoErrandsPaused())
 		return
 
 	;open quest log
@@ -19085,9 +21242,22 @@ nm_PolarQuestProg(){
 
 	hwnd := GetRobloxHWND()
 	offsetY := GetYOffset(hwnd)
+	; the quest log images are text from the old Roblox font, so also look for the quest with OCR:
+	; "Polar Bear" or any Polar Bear quest title
+	polarNames := ["Polar Bear"]
+	for k in PolarBear
+		polarNames.Push(k)
 	;search for polar quest
 	Loop 70
 	{
+		GetRobloxClientPos(hwnd)
+		if (ocrFound := nm_OCRMatchNames(polarNames, 0, 150, 310, Max(560, windowHeight-100) - 150, windowX, windowY)) {
+			Qfound := [0, ocrFound[2], ocrFound[3]]
+			if (A_Index > 1)
+				Gdip_DisposeImage(pBMLog)
+			break
+		}
+
 		Qfound:=nm_imgSearch("polar_bear.png",50,"quest")
 		if (Qfound[1]=0) {
 			if (A_Index > 1)
@@ -19162,17 +21332,24 @@ nm_PolarQuestProg(){
 			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
 		}
 		PolarStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
+		;determine Quest name (OCR first, quest name images as a fallback)
+		ocrName := nm_OCRMatchNames(polarNames, 0, PolarStart[3]-30, 306, 30, windowX, windowY)
+		ocrKey := (ocrName && ocrName[1] > 1) ? polarNames[ocrName[1]] : ""
 		xi := windowX
 		yi := windowY+PolarStart[3]-30
 		ww := windowX+306
 		wh := windowY+PolarStart[3]
 		for key, value in PolarBear {
 			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*10 nm_image_assets\" fileName)
-			catch
-				result := 0
+			if (ocrKey != "")
+				result := (key = ocrKey)
+			else
+			{
+				try
+					result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*10 nm_image_assets\" fileName)
+				catch
+					result := 0
+			}
 			if(result = 1) {
 				PolarQuest:=key
 				questSteps:=PolarBear[key].Length
@@ -19313,9 +21490,22 @@ nm_RileyQuestProg(){
 
 	hwnd := GetRobloxHWND()
 	offsetY := GetYOffset(hwnd)
+	; the quest log images are text from the old Roblox font, so also look for the quest with OCR:
+	; "Riley Bee" or any of its quest titles
+	ocrNames := ["Riley Bee"]
+	for k in RileyBee
+		ocrNames.Push(k)
 	;search for riley quest
 	Loop 70
 	{
+		GetRobloxClientPos(hwnd)
+		if (ocrFound := nm_OCRMatchNames(ocrNames, 0, 150, 310, Max(560, windowHeight-100) - 150, windowX, windowY)) {
+			Qfound := [0, ocrFound[2], ocrFound[3]]
+			if (A_Index > 1)
+				Gdip_DisposeImage(pBMLog)
+			break
+		}
+
 		Qfound:=nm_imgSearch("riley.png",50,"quest")
 		if (Qfound[1]=0) {
 			if (A_Index > 1)
@@ -19383,17 +21573,24 @@ nm_RileyQuestProg(){
 			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
 		}
 		RileyStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
+		;determine Quest name (OCR first, quest name images as a fallback)
+		ocrName := nm_OCRMatchNames(ocrNames, 0, RileyStart[3]-30, 306, 30, windowX, windowY)
+		ocrKey := (ocrName && ocrName[1] > 1) ? ocrNames[ocrName[1]] : ""
 		xi := windowX
 		yi := windowY+RileyStart[3]-30
 		ww := windowX+306
 		wh := windowY+RileyStart[3]
 		for key, value in RileyBee {
 			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
-			catch
-				result := 0
+			if (ocrKey != "")
+				result := (key = ocrKey)
+			else
+			{
+				try
+					result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
+				catch
+					result := 0
+			}
 			if(result = 1) {
 				RileyQuest:=key
 				questSteps:=RileyBee[key].Length
@@ -19589,9 +21786,22 @@ nm_BuckoQuestProg(){
 
 	hwnd := GetRobloxHWND()
 	offsetY := GetYOffset(hwnd)
+	; the quest log images are text from the old Roblox font, so also look for the quest with OCR:
+	; "Bucko Bee" or any of its quest titles
+	ocrNames := ["Bucko Bee"]
+	for k in BuckoBee
+		ocrNames.Push(k)
 	;search for bucko quest
 	Loop 70
 	{
+		GetRobloxClientPos(hwnd)
+		if (ocrFound := nm_OCRMatchNames(ocrNames, 0, 150, 310, Max(560, windowHeight-100) - 150, windowX, windowY)) {
+			Qfound := [0, ocrFound[2], ocrFound[3]]
+			if (A_Index > 1)
+				Gdip_DisposeImage(pBMLog)
+			break
+		}
+
 		Qfound:=nm_imgSearch("bucko.png",50,"quest")
 		if (Qfound[1]=0) {
 			if (A_Index > 1)
@@ -19659,17 +21869,24 @@ nm_BuckoQuestProg(){
 			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
 		}
 		BuckoStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
+		;determine Quest name (OCR first, quest name images as a fallback)
+		ocrName := nm_OCRMatchNames(ocrNames, 0, BuckoStart[3]-30, 306, 30, windowX, windowY)
+		ocrKey := (ocrName && ocrName[1] > 1) ? ocrNames[ocrName[1]] : ""
 		xi := windowX
 		yi := windowY+BuckoStart[3]-30
 		ww := windowX+306
 		wh := windowY+BuckoStart[3]
 		for key, value in BuckoBee {
 			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
-			catch
-				result := 0
+			if (ocrKey != "")
+				result := (key = ocrKey)
+			else
+			{
+				try
+					result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
+				catch
+					result := 0
+			}
 			if(result = 1) {
 				BuckoQuest:=key
 				questSteps:=BuckoBee[key].Length
@@ -19861,9 +22078,22 @@ nm_BlackQuestProg(){
 
 	hwnd := GetRobloxHWND()
 	offsetY := GetYOffset(hwnd)
+	; the quest log images are text from the old Roblox font, so also look for the quest with OCR:
+	; "Black Bear" or any of its quest titles
+	ocrNames := ["Black Bear"]
+	for k in BlackBear
+		ocrNames.Push(k)
 	;search for black quest
 	Loop 70
 	{
+		GetRobloxClientPos(hwnd)
+		if (ocrFound := nm_OCRMatchNames(ocrNames, 0, 150, 310, Max(560, windowHeight-100) - 150, windowX, windowY)) {
+			Qfound := [0, ocrFound[2], ocrFound[3]]
+			if (A_Index > 1)
+				Gdip_DisposeImage(pBMLog)
+			break
+		}
+
 		Qfound:=nm_imgSearch("black_bear.png",50,"quest")
 		if (Qfound[1]=0) {
 			if (A_Index > 1)
@@ -19959,17 +22189,24 @@ nm_BlackQuestProg(){
 			MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
 		}
 		BlackStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
-		;determine Quest name
+		;determine Quest name (OCR first, quest name images as a fallback)
+		ocrName := nm_OCRMatchNames(ocrNames, 0, BlackStart[3]-30, 306, 30, windowX, windowY)
+		ocrKey := (ocrName && ocrName[1] > 1) ? ocrNames[ocrName[1]] : ""
 		xi := windowX
 		yi := windowY+BlackStart[3]-30
 		ww := windowX+306
 		wh := windowY+BlackStart[3]
 		for key, value in BlackBear {
 			filename:=(key . ".png")
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
-			catch
-				result := 0
+			if (ocrKey != "")
+				result := (key = ocrKey)
+			else
+			{
+				try
+					result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*100 nm_image_assets\" fileName)
+				catch
+					result := 0
+			}
 			if(result = 1) {
 				BlackQuest:=key
 				questSteps:=BlackBear[key].Length
@@ -20125,7 +22362,15 @@ nm_BrownQuestProg(){
 			i := A_Index
 			Loop 70
 			{
-				n := A_Index				
+				n := A_Index
+				; OCR first ("Brown Bear"); the title images are text from the old Roblox font
+				GetRobloxClientPos(hwnd)
+				if (ocrFound := nm_OCRMatchNames(["Brown Bear"], 0, (aim[i] = "quest") ? 150 : 0, 310, (aim[i] = "quest") ? Max(560, windowHeight-100) - 150 : windowHeight//2, windowX, windowY)) {
+					Qfound := [0, ocrFound[2], ocrFound[3]]
+					if (n > 1)
+						Gdip_DisposeImage(pBMLog)
+					break 2
+				}
 				loop 5 
 				{
 					Qfound:=nm_imgSearch("brown_bear" A_Index ".png",50,aim[i])
@@ -20207,6 +22452,13 @@ nm_BrownQuestProg(){
 				pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+BrownStart[3]+QuestBarGapSize+objectivePos "|304|" QuestBarSize-QuestBarGapSize)
 
 				if (Gdip_ImageSearch(pBMScreen, bitmaps["questbarinset"], , , , 6, , 5) = 1) {
+					; objective read with OCR (the objective images are text from the old Roblox font); the images
+					; below are only used if OCR reads nothing at all
+					if ((ocrObj := nm_OCRQuestObjective(pBMScreen, objectiveList, objectives)) != "") {
+						objectives.Push(ocrObj)
+						Gdip_DisposeImage(pBMScreen)
+						continue
+					}
 					for size in [16,15,14,18,17] { ; in approximate order of probability
 						if (Gdip_ImageSearch(pBMScreen, bitmaps["s" size "collect"], , 6, , , , 30) = 1) {
 							objectiveSize := size
@@ -20368,46 +22620,32 @@ nm_Feed(food){
 	Loop 10
 	{
 		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" (54*windowWidth)//100-50 "|" Max(480, windowHeight-offsetY-150))
-
 		if (A_Index = 1)
 		{
-			; wait for red vignette effect to disappear
-			Loop 40
+			; wait for the item menu to draw (OCR, replaces the old bitmaps["item"] check)
+			if !nm_InventoryWaitReady(hwnd, offsetY)
 			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", food)
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" (54*windowWidth)//100-50 "|" Max(480, windowHeight-offsetY-150))
-					}
-				}
+				nm_setStatus("Missing", food)
+				return 0
 			}
 		}
+		nm_InventoryMouseAway() ; a hovered item shows its description instead of its name
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" (54*windowWidth)//100-50 "|" Max(480, windowHeight-offsetY-150))
 
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps[food], &pos, , , 306, , 10, , 5) != 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["feed"], , (54*windowWidth)//100-300, , , , 2, , 2) = 1)) {
+		pos := nm_OCRFindItem(pBMScreen, food) ; OCR item name search
+		if ((pos = "") || (nm_OCRFindWord(pBMScreen, "Feed", , (54*windowWidth)//100-300) = 1)) {
 			Gdip_DisposeImage(pBMScreen)
 			break
 		}
 		Gdip_DisposeImage(pBMScreen)
 
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(pos, InStr(pos, ",")+1)+190, windowX+windowWidth//2, windowY+41*windowHeight//100-10*(A_Index-1), 5
+		MouseClickDrag "Left", windowX+30, windowY+pos+190, windowX+windowWidth//2, windowY+41*windowHeight//100-10*(A_Index-1), 5
 		Sleep 500
 	}
 	Loop 20 {
 		Sleep 100
 		pBMScreen := Gdip_BitmapFromScreen(windowX+(54*windowWidth)//100-300 "|" windowY+offsetY+(46*windowHeight)//100-59 "|250|100")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["feed"], &pos, , , , , 2, , 2) = 1) {
+		if (nm_OCRFindWord(pBMScreen, "Feed", &pos) = 1) {
 			Gdip_DisposeImage(pBMScreen)
 			MouseMove windowX+(54*windowWidth)//100-300+SubStr(pos, 1, InStr(pos, ",")-1)+140, windowY+offsetY+(46*windowHeight)//100-59+SubStr(pos, InStr(pos, ",")+1)+5 ; Number
 			Sleep 100
@@ -20938,7 +23176,10 @@ ba_planter(){
 	}
 	if (PlanterMode != 2)
 		return
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
+	;held for the night, Mondo and a boost - except while sipping, which does
+	;none of those: held, the harvest the sipping waits for would wait up to
+	;nineteen minutes an hour
+	if (!ba_coconutPaperSipping() && (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || ext_mondoErrandsPaused()))
 		return
 
 	; if enabled, take any/all planter screenshots before further planter actions
@@ -20974,7 +23215,7 @@ ba_planter(){
 				;recover planters that are collecting same nectar as currentField AND are not placed in currentField
 				if(currentNectar=currentFieldNectar && not HarvestFullGrown && GatherFieldSipping) {
 					Loop 3 { ;3 max positions
-						if(currentField!=PlanterField%A_Index% && currentFieldNectar=PlanterNectar%A_Index%) {
+						if(currentField!=PlanterField%A_Index% && currentFieldNectar=PlanterNectar%A_Index% && !ba_isReservedSlot(A_Index)) {
 							temp1:=PlanterField%A_Index%
 							PlanterHarvestTime%A_Index% := nowUnix()-1
 							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
@@ -20982,10 +23223,15 @@ ba_planter(){
 					}
 				}
 				;recover planters that will overfill nectars
+				;Neither this nor the rule above touches the reserved paper planter. It
+				;is only ever taken fully grown, so they could not harvest it early, only
+				;send the macro to read its bar and come away - twice, since this runs
+				;twice. Sipping fills its Refreshing nectar, and on 8 December that was
+				;21 trips and 25 minutes away from the planter.
 				if (AutomaticHarvestInterval && ((nectarPercent>99)||(nectarPercent>90 && (nectarPercent+estimatedNectarPercent)>110)||(nectarPercent+estimatedNectarPercent)>120)){
 					Loop 3 { ;3 max positions
 						planterNectar:=PlanterNectar%A_Index%
-						if (PlanterNectar=currentNectar) {
+						if ((PlanterNectar=currentNectar) && !ba_isReservedSlot(A_Index)) {
 							PlanterHarvestTime%A_Index% := nowUnix()-1
 							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
 						}
@@ -20999,6 +23245,11 @@ ba_planter(){
 		Loop 3 {
 			if((PlanterHarvestTime%A_Index% < nowUnix()) && (PlanterName%A_Index%!="None") && (PlanterField%A_Index%!="None")){
 				i := A_Index
+				;While sipping, the paper planter is harvested from where the sipping
+				;stands (ba_coconutPaperSip): a trip from here is a reset and a walk to
+				;that same spot. Unless the sipping could not find it from there.
+				if (ba_isReservedSlot(i) && ba_coconutPaperSipping() && !ba_coconutPaperSipMissed())
+					continue
 				Loop 5 {
 					if (ba_harvestPlanter(i) = 1)
 						break
@@ -21019,6 +23270,8 @@ ba_planter(){
 						break
 					}
 				}
+				if ba_isReservedSlot(i)
+					ba_coconutPaperSipMissed(0)
 			}
 		}
 	}
@@ -21684,63 +23937,18 @@ ba_coconutPaperLog(event, progress := "", growHours := "", note := ""){
 	try FileAppend row, path
 }
 ;;; Coconut (Paper) growth reading ;;;
-;The shared nm_PlanterDetection is left exactly as it was, because it works for
-;every planter sitting on the ground. This one hangs overhead in shade, so it
-;gets its own reading: the same idea - measure the light part of the bar
-;against the whole - with its own swatches, its own tolerance for the shading,
-;and a four pixel needle rather than eight, since the planter's own label cuts
-;across the middle of the bar. Returns a fraction, or 0 if the bar is not seen.
+;The bar is read off one capture of the window by ext_paperBarRead
+;(extensions\paperbar.ahk), where it can be checked against real captures.
+;Returns a fraction, or 0 if the bar is not seen.
 ba_coconutPaperDetection(){
-	static pBMLight, pBMDark, pBMFull
 	global windowX, windowY, windowWidth, windowHeight
-	local pBMScreen, pG, PStart, PLightEnd, PDarkEnd, x, y, cx2, dx2
-	if !(IsSet(pBMLight) && IsSet(pBMDark))
-	{
-		pBMLight := Gdip_CreateBitmap(1,4)
-		pG := Gdip_GraphicsFromImage(pBMLight), Gdip_GraphicsClear(pG, 0xff86d570), Gdip_DeleteGraphics(pG)
-		pBMDark := Gdip_CreateBitmap(1,4)
-		pG := Gdip_GraphicsFromImage(pBMDark), Gdip_GraphicsClear(pG, 0xff567848), Gdip_DeleteGraphics(pG)
-		pBMFull := Gdip_CreateBitmap(1,4)
-		pG := Gdip_GraphicsFromImage(pBMFull), Gdip_GraphicsClear(pG, 0xff1fe744), Gdip_DeleteGraphics(pG)
-	}
+	local pBMScreen, p
 	ActivateRoblox()
 	GetRobloxClientPos()
 	pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
-	;A finished planter is not a two tone bar at all: the whole label turns a
-	;vivid green, 1fe744, which is a hundred away from the growing colours in
-	;red alone. There is no remainder left to measure against, so it is
-	;recognised for what it is rather than divided.
-	;Only the top half is searched. The label hangs above the planter, while the
-	;hotbar and its icons sit along the bottom - and one of those icons is close
-	;enough to the finished green to be mistaken for it. Restricted this way, the
-	;only run of the growing green anywhere on screen is the label itself.
-	if (Gdip_ImageSearch(pBMScreen, pBMFull, &PStart, 0, 0, windowWidth, windowHeight//2, 20, , 5) = 1)
-	{
-		Gdip_DisposeImage(pBMScreen)
-		return 1
-	}
-	;20 covers the shading measured on this planter, and is nowhere near the 86
-	;that separates the filled part of the bar from the empty one
-	if (Gdip_ImageSearch(pBMScreen, pBMLight, &PStart, 0, 0, windowWidth, windowHeight//2, 20, , 5) != 1)
-	{
-		Gdip_DisposeImage(pBMScreen)
-		return 0
-	}
-	x := SubStr(PStart, 1, InStr(PStart, ",")-1), y := SubStr(PStart, InStr(PStart, ",")+1)
-	;and the ends are looked for within the label's own width of the start, so
-	;scenery further along the same rows cannot stretch the bar
-	if ((Gdip_ImageSearch(pBMScreen, pBMLight, &PLightEnd, x, y, x+400, y+4, 20, , 8) != 1)
-		|| (Gdip_ImageSearch(pBMScreen, pBMDark, &PDarkEnd, x, y, x+400, y+4, 20, , 8) != 1))
-	{
-		Gdip_DisposeImage(pBMScreen)
-		return 0
-	}
+	p := ext_paperBarRead(pBMScreen, windowWidth, windowHeight)
 	Gdip_DisposeImage(pBMScreen)
-	cx2 := SubStr(PLightEnd, 1, InStr(PLightEnd, ",")-1)+1
-	dx2 := SubStr(PDarkEnd, 1, InStr(PDarkEnd, ",")-1)+1
-	if (dx2 <= x)
-		return 0
-	return (cx2-x)/(dx2-x)
+	return p
 }
 ;Keep the full grow time the bar last predicted, so the harvest row can confirm
 ;it instead of offering an arrival time in its place.
@@ -21797,7 +24005,9 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 	;Photograph the planter here, with the view still up on it. This is the frame
 	;the reading was taken from; once the camera swings back there is nothing to
 	;see but the ground.
-	shot := ba_dumpProShopScreen("planterbar", !afterHarvest)
+	;after the press, any bar is worth a picture: it is either a dialog missed or
+	;something else taken for the label
+	shot := afterHarvest ? ba_dumpProShopScreen("planterbar_after", p > 0) : ba_dumpProShopScreen("planterbar", 1)
 	sendinput "{" RotUp " 4}"
 	Sleep 300
 	if CoconutPaperPlantedAt
@@ -21810,6 +24020,9 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 		nm_setStatus("Collected", "Paper Planter (Coconut)")
 	else
 		nm_setStatus("Warning", "Paper Planter growth bar not read" shot)
+	;a finished label after the press is that same harvest, and the caller goes on
+	if (afterHarvest && (p >= 1))
+		nm_setStatus("Collected", "Paper Planter (Coconut)")
 	ba_coconutPaperLog((p > 0) ? "read" : (afterHarvest ? "gone" : "read_failed"), (p > 0) ? Round(p, 4) : ""
 		, ((p > 0) && (p < 1)) ? Round(ba_effectiveGrowTime(CoconutPaperSlot, 1, p), 3) : "")
 	return p
@@ -21819,8 +24032,8 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 ;what swings the view up to it. It has been in the ground since
 ;CoconutPaperPlantedAt, so the progress divides straight into the real
 ;full-grow time, degradation included, without modelling a mechanic the game
-;never puts a number on.
-ba_coconutPaperTimeUpdate(){
+;never puts a number on. read receives the fraction read, 0 for none.
+ba_coconutPaperTimeUpdate(note := "", &read := 0){
 	global CoconutPaperPlantedAt, CoconutPaperSlot, PlanterHarvestTime3, RotUp, RotDown, ZoomOut
 	local p := 0, grow
 	nm_setStatus("Checking", "Paper Planter growth")
@@ -21832,18 +24045,589 @@ ba_coconutPaperTimeUpdate(){
 		Sleep 200
 		sendinput "{" ZoomOut "}"
 	}
+	;Finished a quarter of an hour or more before the last reading said is not
+	;believed: with the planter's own bar out of sight, the finished green can
+	;still be a Bloom's or a Windy Bee's (see ba_coconutPaperDetection). It
+	;counts as a read missed, so two in a row still send the macro back to the
+	;planter, and the harvest itself presses E whatever the bar says.
+	if ((p >= 1) && (PlanterHarvestTime3 < 2147483647) && (PlanterHarvestTime3 - nowUnix() > 900)) {
+		ba_coconutPaperLog("read_doubtful", 1, , "finished " Round((PlanterHarvestTime3 - nowUnix())/60) " min early" ((note != "") ? " - " note : ""))
+		nm_setStatus("Warning", "Paper Planter read as grown " Round((PlanterHarvestTime3 - nowUnix())/60) " min early, not believed" ba_dumpProShopScreen("planterbar_doubtful", 1))
+		sendinput "{" RotUp " 4}"
+		return 0
+	}
+	read := p
 	if (p > 0) {
 		grow := ba_effectiveGrowTime(CoconutPaperSlot, 1, p)
 		ba_coconutPaperPredict(grow)
 		PlanterHarvestTime3 := nowUnix() + Round((1 - p) * grow * 3600)
 		IniWrite PlanterHarvestTime3, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" CoconutPaperSlot
-		ba_coconutPaperLog("read", Round(p, 4), Round(grow, 3))
-		nm_setStatus("Detected", "Paper Planter - " Round(p*100, 1) "% grown - full grow time " Round(grow, 2) " h")
+		ba_coconutPaperLog("read", Round(p, 4), Round(grow, 3), note)
+		nm_setStatus("Detected", "Paper Planter - " Round(p*100, 1) "% grown - full grow time " Round(grow, 2) " h"
+			. ((note != "") ? " (" note ")" : ""))
 	} else {
-		ba_coconutPaperLog("read_failed")
+		ba_coconutPaperLog("read_failed", , , note)
 		nm_setStatus("Warning", "Paper Planter growth bar not read" ba_dumpProShopScreen("planterbar", 1))
 	}
 	sendinput "{" RotUp " 4}"
+	return (p > 0)
+}
+
+;--- Coconut (Paper) nectar sipping ---
+;
+;Asked for on 8 December, for a challenge account of 25 bees: 617 Tropical
+;Drinks to make in 17 days, which the planter's coconuts limit, and which
+;would take 47 at the pace before this. The user's account of the game:
+;the planter grows faster while the player's bees sip from it, and since
+;this one hangs under the map, the character has to keep jumping for them to
+;reach it. Natro's own sipping note speaks of nectar gained rather than
+;growth; every read made while sipping is marked in the planter's log, so
+;the grow times will say which.
+;
+;The user's rules: it comes before everything but harvesting and replanting
+;the planters, and the Blender, which turns the coconuts into the drinks.
+;Nothing is gathered. The bar is looked at every five minutes, which also
+;says whether the character is still there: read twice in a row, the macro
+;resets and goes back.
+ba_coconutPaperSipping(){
+	global CoconutPaperSip, CoconutPaperCheck, PlanterMode
+	return (CoconutPaperSip && CoconutPaperCheck && (PlanterMode = 2))
+}
+;Does the sipping leave this errand out? Only while sipping, and only when its
+;box is not ticked: anywhere else, Natro's own settings are the whole answer.
+ba_sipSkips(task){
+	global CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipCollect
+	if !ba_coconutPaperSipping()
+		return 0
+	switch task {
+		case "Mondo": return !CoconutPaperSipMondo
+		case "Clock": return !CoconutPaperSipClock
+		case "Collect": return !CoconutPaperSipCollect
+	}
+	return 1
+}
+;The errands the user lets through while sipping (9 December): Mondo and its
+;loot, the Wealth Clock, the bug run and the rest of the collect round. Each
+;is Natro's own routine, which goes only when its own tab has it on and its
+;timer is up, so asking costs nothing when none is due - and no timer is
+;copied here to drift from Natro's. Every trip starts with a reset, so a new
+;reset time says one went. Returns what went, or "". Whatever went is
+;finished: the planter waits for it (the user's rule, 9 December), unless one
+;of the interrupts breaks it off, as anywhere else.
+ba_coconutPaperSipErrands(){
+	global CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect, resetTime
+	local went := "", since
+	if CoconutPaperSipMondo {
+		since := resetTime
+		nm_Mondo()
+		if (resetTime != since)
+			went .= ", Mondo"
+	}
+	if CoconutPaperSipBugrun {
+		since := resetTime
+		nm_Bugrun()
+		if (resetTime != since)
+			went .= ", the bug run"
+	}
+	;the collect round holds the Wealth Clock, and leaves it out when its box is not ticked
+	if (CoconutPaperSipCollect || CoconutPaperSipClock) {
+		since := resetTime
+		if CoconutPaperSipCollect
+			nm_Collect()
+		else
+			nm_Clock()
+		if (resetTime != since)
+			went .= CoconutPaperSipCollect ? ", the collect round" : ", the Wealth Clock"
+	}
+	return SubStr(went, 3)
+}
+;What the sipping stops for, or "" for nothing: a planter whose time has come,
+;the paper one included, or a Blender trip.
+ba_coconutPaperSipBreak(){
+	global PlanterName1, PlanterName2, PlanterName3, PlanterField1, PlanterField2, PlanterField3
+	global PlanterHarvestTime1, PlanterHarvestTime2, PlanterHarvestTime3
+	global CoconutPaperSlot
+	local paperDue := 0
+	loop 3
+		if ((PlanterName%A_Index% != "None") && (PlanterField%A_Index% != "None") && (nowUnix() >= PlanterHarvestTime%A_Index%)) {
+			if (A_Index != CoconutPaperSlot)
+				return "a planter to harvest"
+			paperDue := 1
+		}
+	;the paper planter comes before the Blender: it is harvested where it
+	;stands, and the Blender is still due after it
+	if paperDue
+		return "the paper planter"
+	if ba_blenderDue()
+		return "the Blender"
+	return ""
+}
+;--- Goals, and the Blender's modes ---
+;
+;Asked for on 9 December. The goals are a list of items with a target each,
+;read off the hotbar (extensions\hotbar.ahk) and logged to
+;settings\goals_log.csv, so the window and a daily Discord message can say how
+;far along they are and when they will be done. The arithmetic is in
+;extensions\goals.ahk, where ExtensionSelfTest checks it.
+;
+;The Blender sub-tab has a mode, as the Planters tab has: None leaves the
+;blender alone, Basic is Natro's three slots, Auto crafts toward the goals.
+;Auto works through slot 1 in memory only - item, amount, no wait, repeated -
+;so Natro's visit does the rest unchanged, and the Basic slots in the ini are
+;never touched: going back to Basic reads them again.
+
+;The mode, 0 None, 1 Basic, 2 Auto.
+ba_blenderMode(){
+	global BlenderMode
+	return (IsSet(BlenderMode) && IsInteger(BlenderMode)) ? BlenderMode : 1
+}
+ba_blenderModeText(mode){
+	return (mode = 0) ? "The blender is left alone."
+		: (mode = 2) ? "Crafts toward the goals below, 20 at a time."
+		: "Natro's three slots, on the right."
+}
+ba_blenderModeChange(GuiCtrl, *){
+	global BlenderMode, BlenderNext1
+	local was := ba_blenderMode()
+	BlenderMode := GuiCtrl.Value
+	IniWrite BlenderMode, "settings\nm_config.ini", "Blender", "BlenderMode"
+	if ((was = 2) && (BlenderMode != 2))
+		ba_blenderBasicReload()
+	if ((BlenderMode = 2) && (was != 2))
+		BlenderNext1 := 0
+	MainGui["BlenderModeText"].Text := ba_blenderModeText(BlenderMode)
+	ba_blenderTabShow(1)
+	ba_goalsShow()
+}
+;Natro's slots as the ini has them, after Auto has had slot 1 in memory.
+ba_blenderBasicReload(){
+	global
+	local k, i
+	;A_Index inside the for would be the for's own count
+	loop 3 {
+		i := A_Index
+		for k in ["BlenderItem", "BlenderAmount", "BlenderIndex", "BlenderWait", "BlenderNext"]
+			%k i% := IniRead("settings\nm_config.ini", "Blender", k i, (k = "BlenderItem") ? "None" : 0)
+	}
+}
+;Show or hide the Blender sub-tab. Natro's slots only in Basic; in the other
+;modes their frame says what Auto is about to do, or that None does nothing.
+ba_blenderTabShow(show){
+	global BlenderAdd, MainGui
+	static always := ["BlenderGroupBox", "BlenderModeGroupBox", "GoalsGroupBox", "BlenderMode", "BlenderModeNone", "BlenderModeBasic"
+		, "BlenderModeAuto", "BlenderModeText", "GoalPresetText", "GoalPreset", "GoalApply", "GoalHeadItem", "GoalHeadTarget", "GoalHeadNow", "GoalHeadDate"]
+	, main := ["BlenderItem1Picture", "BlenderItem2Picture", "BlenderItem3Picture", "BlenderAdd1", "BlenderAdd2", "BlenderAdd3", "BlenderData1", "BlenderData2", "BlenderData3"]
+	, side := ["BlenderAmount", "BlenderAmountNum", "BlenderAmountText"
+		, "BlenderRepeatText", "BlenderIndex", "BlenderIndexNum"
+		, "BlenderItem", "BlenderLeft", "BlenderRight", "BlenderAddSlot", "BlenderIndexOption"
+		, "blenderline1", "blenderline2", "blenderline3", "blenderline4", "BlenderWaitText", "BlenderWaitNum", "BlenderWait", "BlenderWaitUnit"]
+	local v, n, i, slots := show && (ba_blenderMode() = 1)
+	for v in always
+		MainGui[v].Visible := show
+	loop 4 {
+		i := A_Index
+		for n in ["GoalItem", "GoalTarget", "GoalNow", "GoalDate"]
+			MainGui[n i].Visible := show
+	}
+	for v in main
+		MainGui[v].Visible := slots && !(BlenderAdd > 0)
+	for v in side
+		MainGui[v].Visible := slots && (BlenderAdd > 0)
+	MainGui["BlenderAutoText"].Visible := show && !slots
+}
+ba_blenderTabLock(on){
+	local n
+	for n in ["BlenderMode", "GoalPreset", "GoalApply"]
+		MainGui[n].Enabled := on
+	loop 4
+		MainGui["GoalItem" A_Index].Enabled := on, MainGui["GoalTarget" A_Index].Enabled := on
+}
+ba_goalItemChange(GuiCtrl, *){
+	global
+	local i := SubStr(GuiCtrl.Name, 9)
+	GoalItem%i% := ext_goalsItemOf(GuiCtrl.Text)
+	IniWrite GoalItem%i%, "settings\nm_config.ini", "Goals", "GoalItem" i
+	ba_goalsRead(0)
+}
+ba_goalTargetChange(GuiCtrl, *){
+	nm_saveConfig(GuiCtrl)
+	ba_goalsShow()
+}
+;A preset fills the list from the top, and empties what it does not use.
+ba_goalsApplyPreset(*){
+	global
+	local goals := ext_goalsPreset(MainGui["GoalPreset"].Text), item, target
+	loop 4 {
+		item := (A_Index <= goals.Length) ? goals[A_Index][1] : "None"
+		target := (A_Index <= goals.Length) ? goals[A_Index][2] : 0
+		GoalItem%A_Index% := item, GoalTarget%A_Index% := target
+		MainGui["GoalItem" A_Index].Text := ext_goalsName(item)
+		MainGui["GoalTarget" A_Index].Value := target
+		IniWrite item, "settings\nm_config.ini", "Goals", "GoalItem" A_Index
+		IniWrite target, "settings\nm_config.ini", "Goals", "GoalTarget" A_Index
+	}
+	ba_goalsRead(0)
+}
+;The goals set, as [item, target]; a row with no item or no target is none.
+ba_goalsList(){
+	global GoalItem1, GoalItem2, GoalItem3, GoalItem4, GoalTarget1, GoalTarget2, GoalTarget3, GoalTarget4
+	local goals := [], item, target
+	loop 4 {
+		item := ext_goalsItemOf(GoalItem%A_Index%), target := GoalTarget%A_Index%
+		if ((item != "None") && IsInteger(target) && (target > 0))
+			goals.Push([item, Integer(target)])
+	}
+	return goals
+}
+;The goal Auto crafts toward: the first one with a known recipe whose
+;ingredient the hotbar can read, as [item, target, ingredient, cost], or 0.
+ba_goalsCraft(){
+	local g, r, ing, n, readable := Map()
+	for ing in ext_goalsItems()
+		readable[ing] := 1
+	for g in ba_goalsList()
+		if IsObject(r := ext_goalsRecipe(g[1]))
+			for ing, n in r
+				if readable.Has(ing)
+					return [g[1], g[2], ing, n]
+	return 0
+}
+;The last count read of an item, "" for none yet; set gives a new one.
+ba_goalsCount(item, set := ""){
+	static counts := Map()
+	if (set != "")
+		counts[item] := set
+	return counts.Has(item) ? counts[item] : ""
+}
+;Of item, how many are in the blender, crafted and not claimed yet: they are
+;no longer coconuts and not yet drinks.
+ba_goalsPending(item){
+	global BlenderClaim, LastBlenderRot, BlenderItem1, BlenderItem2, BlenderItem3, BlenderAmount1, BlenderAmount2, BlenderAmount3
+	if (!BlenderClaim || !LastBlenderRot)
+		return 0
+	return (BlenderItem%LastBlenderRot% = item) ? BlenderAmount%LastBlenderRot% : 0
+}
+;Read the goals' counts off the hotbar, unless the last read is under maxAge
+;seconds old; log them, show them, and send the day's summary when it is due.
+;The ingredient Auto crafts from is read too, a goal or not.
+ba_goalsRead(maxAge := 300){
+	global BlenderClaim
+	static last := 0, logged := Map()
+	local goals := ba_goalsList(), craft := ba_goalsCraft(), items := Map(), g, item, n, v, now := nowUnix()
+	for g in goals
+		items[g[1]] := 1
+	if craft
+		items[craft[3]] := 1
+	if (!items.Count || (now - last < maxAge)) {
+		;with no goal, Auto still has to clear Natro's slots out of its way
+		if (!items.Count && (ba_blenderMode() = 2) && !BlenderClaim)
+			ba_blenderAutoPlan()
+		return
+	}
+	last := now
+	for item in items {
+		if ((n := ext_hotbarItemCount(item)) = "")
+			continue
+		ba_goalsCount(item, n)
+		v := n + ba_goalsPending(item)
+		;a row when the count moves, and once an hour anyway, so the log stays
+		;small and the rate still has points to go by
+		if (!logged.Has(item) || (logged[item][1] != v) || (now - logged[item][2] >= 3600)) {
+			logged[item] := [v, now]
+			try FileAppend now "," FormatTime(A_NowUTC, "yyyy-MM-dd HH:mm:ss") "," item "," n "," (v - n) "`n", A_WorkingDir "\settings\goals_log.csv"
+		}
+	}
+	;new counts, a new plan for Auto; a batch still to claim keeps its amount
+	if ((ba_blenderMode() = 2) && !BlenderClaim)
+		ba_blenderAutoPlan()
+	ba_goalsReport(ba_goalsShow())
+}
+;The log's rows of the last 30 days, [unix, item, count with what is pending].
+ba_goalsLogRows(){
+	local rows := [], f, cols, keep := "", since := nowUnix() - 30*86400
+	try f := FileRead(A_WorkingDir "\settings\goals_log.csv")
+	catch
+		return rows
+	loop parse f, "`n", "`r" {
+		cols := StrSplit(A_LoopField, ",")
+		if ((cols.Length >= 5) && IsInteger(cols[1]) && (cols[1] >= since) && IsInteger(cols[4]) && IsInteger(cols[5]))
+			rows.Push([Integer(cols[1]), cols[3], cols[4] + cols[5]]), keep .= A_LoopField "`n"
+	}
+	;about a hundred rows a day: past 256 KB the file keeps its last 30 days only
+	if (StrLen(f) > 262144)
+		try FileDelete(A_WorkingDir "\settings\goals_log.csv"), FileAppend(keep, A_WorkingDir "\settings\goals_log.csv")
+	return rows
+}
+;Fill the goals' rows of the window and Auto's line, and return the summary
+;the daily message sends, "" with no goals.
+ba_goalsShow(){
+	global
+	local goals := ba_goalsList(), tracked := Map(), worth := Map(), groups := Map(), g, i, item, w, raw, have, need, perDay, at, now := nowUnix()
+	local series, text := "", parts := "", c, row, done
+	for g in goals
+		tracked[g[1]] := 1
+	for g in goals
+		worth[g[1]] := ext_goalsWorth(g[1], tracked)
+	series := ext_goalsSeries(ba_goalsLogRows(), worth)
+	;each group of goals counted in one item: how much it has, how much it needs,
+	;and when it will have it
+	for g in goals {
+		w := worth[g[1]], raw := w[1]
+		if !groups.Has(raw)
+			groups[raw] := {have: 0, need: 0, known: 1}
+		c := ba_goalsCount(g[1])
+		if (c = "")
+			groups[raw].known := 0
+		else
+			groups[raw].have += (c + ba_goalsPending(g[1])) * w[2]
+		groups[raw].need += g[2] * w[2]
+	}
+	for raw, g in groups {
+		g.perDay := ext_goalsPerDay(series.Has(raw) ? series[raw] : [], now)
+		g.at := g.known ? ext_goalsDoneAt(g.need - g.have, g.perDay, now) : ""
+	}
+	loop 4 {
+		item := ext_goalsItemOf(GoalItem%A_Index%), row := A_Index
+		MainGui["GoalNow" row].Text := "", MainGui["GoalDate" row].Text := ""
+		for g in goals
+			if (g[1] = item) {
+				c := ba_goalsCount(item), at := groups[worth[item][1]].at
+				MainGui["GoalNow" row].Text := (c = "") ? "?" : c
+				MainGui["GoalDate" row].Text := (at = 0) ? "done" : (at = "") ? "-" : FormatTime(DateAdd(A_Now, at - now, "Seconds"), "d MMM")
+				parts .= ", " ext_goalsName(item) " " ((c = "") ? "?" : c) "/" g[2]
+				break
+			}
+	}
+	for raw, g in groups
+		text .= " - " raw ": " ((g.perDay = "") ? "no rate yet" : ((g.perDay >= 0) ? "+" : "") Round(g.perDay) " a day")
+			. ((g.at = 0) ? ", done" : (g.at = "") ? "" : ", done by " FormatTime(DateAdd(A_Now, g.at - now, "Seconds"), "d MMM"))
+	ba_blenderAutoText()
+	return goals.Length ? SubStr(parts, 3) text : ""
+}
+;Once a day, the summary on Discord.
+ba_goalsReport(summary){
+	global LastGoalsReport
+	if ((summary = "") || (nowUnix() - LastGoalsReport < 86400))
+		return
+	LastGoalsReport := nowUnix()
+	IniWrite LastGoalsReport, "settings\nm_config.ini", "Goals", "LastGoalsReport"
+	nm_setStatus("Goals", summary)
+}
+;What Auto will do, in the frame where Basic shows its slots.
+ba_blenderAutoText(){
+	global BlenderClaim, BlenderAmount1, BlenderItem1
+	local craft, made, have, n
+	if (ba_blenderMode() = 0) {
+		MainGui["BlenderAutoText"].Text := "None: the macro does not go to the blender."
+		return
+	}
+	if (ba_blenderMode() != 2)
+		return
+	if !(craft := ba_goalsCraft()) {
+		MainGui["BlenderAutoText"].Text := "Auto: no goal it can craft. Set one below, e.g. the Coconut Belt preset."
+		return
+	}
+	made := ba_goalsCount(craft[1]), have := ba_goalsCount(craft[3])
+	if ((made = "") || (have = "")) {
+		MainGui["BlenderAutoText"].Text := "Auto: waiting to read " ext_goalsName(craft[1]) " and " craft[3] " on the hotbar."
+		return
+	}
+	made += ba_goalsPending(craft[1])
+	n := Min(20, craft[2] - made)
+	MainGui["BlenderAutoText"].Text := (n <= 0) ? "Auto: " ext_goalsName(craft[1]) " goal reached, nothing to craft."
+		: "Auto: " n " " ext_goalsName(craft[1]) " once there are " n * craft[4] " " craft[3] " (" have " now)."
+		. (BlenderClaim ? "`nIn the blender: " BlenderAmount1 ", to claim." : "")
+}
+;Auto: slot 1 in memory, from the goals. n to craft, or held while there is
+;not enough (BlenderNext1 at the far future, which also marks it as held by
+;Auto, so that a wait Natro set for want of ingredients is kept).
+ba_blenderAutoPlan(){
+	global BlenderItem1, BlenderItem2, BlenderItem3, BlenderAmount1, BlenderIndex1, BlenderWait1, BlenderNext1
+	global BlenderAutoAmount, BlenderClaim
+	static restored := 0
+	local craft := ba_goalsCraft(), made, have, n := 0
+	;after a restart, a batch still in the blender is the one Auto last set
+	if !restored {
+		restored := 1
+		if (BlenderClaim && BlenderAutoAmount)
+			BlenderAmount1 := BlenderAutoAmount
+	}
+	BlenderItem2 := "None", BlenderItem3 := "None", BlenderWait1 := 0, BlenderIndex1 := "Infinite"
+	if !craft {
+		BlenderItem1 := "None"
+		ba_blenderAutoText()
+		return 0
+	}
+	made := ba_goalsCount(craft[1]), have := ba_goalsCount(craft[3])
+	if ((made != "") && (have != ""))
+		n := ext_blenderAutoAmount(made + ba_goalsPending(craft[1]), craft[2], have, craft[4])
+	BlenderItem1 := craft[1]
+	if n {
+		BlenderAmount1 := n
+		if (BlenderAutoAmount != n)
+			IniWrite (BlenderAutoAmount := n), "settings\nm_config.ini", "Blender", "BlenderAutoAmount"
+		if (BlenderNext1 = 2147483647)
+			BlenderNext1 := 0
+	} else
+		BlenderNext1 := 2147483647
+	ba_blenderAutoText()
+	return n
+}
+;Would nm_Blender go now? Its own test, without the trip.
+ba_blenderDue(){
+	global BlenderRot, LastBlenderRot, BlenderEnd, BlenderClaim
+	global BlenderItem1, BlenderItem2, BlenderItem3, BlenderIndex1, BlenderIndex2, BlenderIndex3
+	global BlenderNext1, BlenderNext2, BlenderNext3, BlenderTime1, BlenderTime2, BlenderTime3
+	local live := [], next := []
+	if !ba_blenderMode()
+		return 0
+	;Auto's slot 1 is planned when counts are read (ba_goalsRead), not here:
+	;this is asked every second while sipping
+	loop 3
+		live.Push(ext_blenderSlotLive(BlenderItem%A_Index%, BlenderIndex%A_Index%)), next.Push(BlenderNext%A_Index%)
+	return ext_blenderVisitAt(nowUnix(), BlenderTime%LastBlenderRot%, ext_blenderPickAt(BlenderRot, live, next, nowUnix())
+		, BlenderClaim, BlenderEnd)
+}
+;Go to the planter and sip until something it gives way to is due. Returns 0
+;when there is nothing to sip - no planter in the slot, or something due now.
+;The paper planter being due is a reason to go rather than to stay away: it
+;is harvested from the sipping spot, below, unless that failed last time.
+ba_coconutPaperSip(){
+	global CoconutPaperSlot, PlanterName3, SC_Space
+	local sipFrom, sipTo, lostFocus, focusNote, why := ba_coconutPaperSipBreak()
+	if (!ba_coconutPaperSipping() || (PlanterName%CoconutPaperSlot% = "None")
+		|| ((why != "") && ((why != "the paper planter") || ba_coconutPaperSipMissed())))
+		return 0
+	nm_updateAction("Planters")
+	nm_setShiftLock(0)
+	nm_Reset()
+	nm_setStatus("Traveling", "Paper Planter (Coconut) - to sip")
+	nm_gotoPlanter("coconutpaper")
+	loop {
+		sipFrom := nowUnix()
+		ba_coconutPaperLog("sip_start", , , "sipping")
+		nm_setStatus("Sipping", "Paper Planter (Coconut)")
+		Send "{" SC_Space " down}"
+		why := ba_coconutPaperSipOnce(&lostFocus, &sipTo)
+		Send "{" SC_Space " up}"
+		focusNote := lostFocus ? " - Roblox lost focus " lostFocus " times" : ""
+		ba_coconutPaperLog("sip_end", , , "sipped " (sipTo - sipFrom) " s until " why focusNote)
+		nm_setStatus("Sipped", "Paper Planter (Coconut) for " Round((sipTo - sipFrom) / 60) " min - stopped for " why focusNote)
+		;The user's rule: the character only leaves when it no longer sees the
+		;planter or something else is due. Its own planter is right above it,
+		;so it is harvested and replanted from here rather than after a reset
+		;and the walk back - 73 seconds a cycle on the user's install, 8
+		;December. Whatever moves the character away on the way - the token
+		;link, a full bag - says so (ba_coconutPaperAtSpot), and that ends it.
+		if (why != "the paper planter")
+			break
+		ba_coconutPaperAtSpot(1)
+		;not harvested from here: the planter round takes it, with its reset, its
+		;walk and its retries (ba_planter)
+		if !ba_harvestPlanter(CoconutPaperSlot) {
+			ba_coconutPaperSipMissed(1)
+			break
+		}
+		if (!ba_coconutPaperAtSpot() || (PlanterName%CoconutPaperSlot% = "None") || (ba_coconutPaperSipBreak() != ""))
+			break
+	}
+	ba_coconutPaperAtSpot(0)
+	return 1
+}
+;One stretch of sipping, until something it gives way to: the reason, as the
+;log and the status put it. lostFocus counts the checks, a second apart, that
+;found Roblox not in front. sipTo is when the sipping itself ended: an errand
+;is run from in here and returns long after.
+ba_coconutPaperSipOnce(&lostFocus := 0, &sipTo := 0){
+	global SC_Space, youDied, CoconutPaperSipMondo, CoconutPaperSipClock, CoconutPaperSipBugrun, CoconutPaperSipCollect, BackpackPercent
+	static drift := {last: 0, slow: 0, hist: []}, pollen := {good: 0, reads: 0, ever: 0}
+	local why := "", lastRead := 0, misses := 0, lastAsk := 0, lastLook := 0, p := 0, pace, gone
+	lostFocus := 0
+	;the pace is measured within one stretch: an errand or a harvest between two
+	;reads says nothing about where the character stood
+	drift.last := 0, drift.slow := 0
+	pollen.good := nowUnix(), pollen.reads := 0
+	loop {
+		Sleep 1000
+		sipTo := nowUnix()
+		if ((why := ba_coconutPaperSipBreak()) != "")
+			break
+		;the errands let through, asked every half minute rather than timed here:
+		;one that went has taken the character away, which ends the sipping
+		if ((CoconutPaperSipMondo || CoconutPaperSipClock || CoconutPaperSipBugrun || CoconutPaperSipCollect)
+			&& (nowUnix() - lastAsk >= 30)) {
+			lastAsk := nowUnix()
+			Send "{" SC_Space " up}"
+			if ((why := ba_coconutPaperSipErrands()) != "") {
+				ba_coconutPaperAtSpot(0)
+				break
+			}
+		}
+		;looked at before DisconnectCheck, which brings Roblox back to the front
+		if !WinActive("Roblox")
+			lostFocus++
+		if DisconnectCheck() {
+			why := "a disconnection"
+			break
+		}
+		if youDied {
+			why := "a death"
+			break
+		}
+		;the bar, every five minutes, the first time at once: it also says the
+		;character is still at the planter
+		if (nowUnix() - lastRead >= 300) {
+			Send "{" SC_Space " up}"
+			Sleep 1200
+			lastRead := nowUnix()
+			ba_goalsRead()
+			if ba_coconutPaperTimeUpdate("sipping", &p) {
+				misses := 0
+				;seen, but growing as if nobody sipped: walked back to (extensions\paperbar.ahk)
+				if (pace := ext_sipDrift(drift, nowUnix(), p)) {
+					why := "the planter too far (" Round(pace, 1) " h pace)" ba_dumpProShopScreen("sip_drift", 1)
+					break
+				}
+			} else if (++misses >= 2) {
+				why := "the planter out of sight"
+				break
+			}
+		}
+		;and the pollen coming in, every five seconds: the drift within a minute
+		if ((nowUnix() - lastLook >= 5) && WinActive("Roblox")) {
+			lastLook := nowUnix()
+			if (gone := ext_sipPollen(pollen, nowUnix(), ba_pollenRate(), BackpackPercent >= 95)) {
+				why := "the planter too far (no pollen for " gone " s)" ba_dumpProShopScreen("sip_drift", 1)
+				break
+			}
+		}
+		;Roblox forgets a held key when it loses focus, and the user saw the
+		;character stand still for minutes, 8 December: until the next read
+		;pressed Space again, up to five minutes later. So it is pressed every
+		;second, which Roblox takes as the key repeating. Only into Roblox: with
+		;another window in front it would type spaces there.
+		if WinActive("Roblox")
+			Send "{" SC_Space " down}"
+	}
+	return why
+}
+;Is the character standing at the paper planter already? Set by sipping just
+;before it hands its own planter to ba_harvestPlanter, cleared by anything
+;that walks away from it - so the harvest skips the reset and the walk only
+;while that is true.
+ba_coconutPaperAtSpot(set := ""){
+	static here := 0
+	if (set != "")
+		here := set
+	return here
+}
+;Did the sipping fail to harvest its planter from where it stands? Then the
+;planter round takes it the usual way, and clears this once it has tried.
+ba_coconutPaperSipMissed(set := ""){
+	static missed := 0
+	if (set != "")
+		missed := set
+	return missed
 }
 ;A degraded field grows planters more slowly than the planter tables say, by
 ;an amount the game never shows and the wiki only describes in words: every
@@ -21854,7 +24638,7 @@ ba_coconutPaperTimeUpdate(){
 ;Every other slot keeps the table value it has always used.
 ba_effectiveGrowTime(planterNum, tableHours, progress){
 	global CoconutPaperPlantedAt
-	local inGround, measured
+	local inGround, measured, least
 	if (!ba_isReservedSlot(planterNum) || !CoconutPaperPlantedAt)
 		return tableHours
 	inGround := (nowUnix() - CoconutPaperPlantedAt) / 3600
@@ -21862,9 +24646,14 @@ ba_effectiveGrowTime(planterNum, tableHours, progress){
 	;misreading would swing the answer by days - so come back after twice as long
 	;instead, which walks up to even the 48 hour cap in a handful of visits
 	measured := (progress > 0.02) ? (inGround / progress) : (2 * inGround)
-	;it can only ever be slower than the hour the tables give, and never by more
-	;than the 48 hour cap the field can carry
-	return Min(tableHours + 48, Max(tableHours, measured))
+	;Left to itself it can only ever be slower than the hour the tables give.
+	;Sipped from, it is faster: 44 to 61 minutes over its first nine cycles on
+	;the user's install, 8 December, and a floor of an hour pushed every one of
+	;those reads up to it. Half the table is the floor then - low enough for
+	;what sipping does, high enough that a misread bar cannot call the planter
+	;back absurdly early. Never more than the 48 hour cap the field can carry.
+	least := ba_coconutPaperSipping() ? tableHours / 2 : tableHours
+	return Min(tableHours + 48, Max(least, measured))
 }
 ;the Coconut (Paper) slot is reserved: the automatic algorithm leaves it
 ;alone and it always holds a Paper planter placed at the coconut paper spot
@@ -21907,17 +24696,22 @@ ba_placeCoconutPaper(atSpot := 0){
 		}
 		Loop 10 {
 			Sleep 100
-			if (nm_imgSearch("planteralready.png", 30, "lowright")[1] = 0) {
+			;the game's notice, by picture or, since Roblox's new font, by OCR
+			notice := ext_planterNotice()
+			if (notice = "already") {
 				nm_setStatus("Placed", "Paper Planter (Coconut)")
 				return 1
 			}
-			if (nm_imgSearch("3Planters.png", 30, "lowright")[1] = 0) {
+			if (notice = "3planters") {
 				nm_setStatus("Error", "3 Planters already placed!")
 				return 0
 			}
 		}
 	}
-	nm_setStatus("Error: Unable to place", "Paper Planter (Coconut)")
+	;What was on screen is kept: on one install this went on for seven hours,
+	;once with the planter in the ground all along, and nothing could say why -
+	;the game's notice, or something sitting over the corner it appears in
+	nm_setStatus("Error: Unable to place", "Paper Planter (Coconut)" ba_dumpProShopScreen("place", 1))
 	return 0
 }
 ;The Pro Shop stands just past the normal memory match, so the trip is composed
@@ -21929,6 +24723,20 @@ ba_gotoProShop(){
 	nm_setStatus("Traveling", "Pro Shop")
 	nm_gotoCollect("normalmm")
 	nm_gotoCollect("normalmmtoproshop")
+}
+;The pollen coming in a second, off the top bar (extensions\paperbar.ahk),
+;or "" when it cannot be read. The pollen box sits right of the window's
+;middle from offsetY down, 293 by 36 at 1920 by 1080; its label is left out.
+ba_pollenRate(){
+	local hwnd, offsetY, pBM, rate
+	if !(hwnd := GetRobloxHWND())
+		return ""
+	offsetY := GetYOffset(hwnd)
+	GetRobloxClientPos(hwnd)
+	pBM := Gdip_BitmapFromScreen(windowX + windowWidth // 2 + 55 "|" windowY + offsetY - 4 "|245|44")
+	rate := ext_pollenRate(pBM)
+	Gdip_DisposeImage(pBM)
+	return rate
 }
 ;When the shop is not recognised, save what the macro is looking at: the
 ;templates are cut from screenshots taken by hand, and only a picture from a
@@ -22150,6 +24958,16 @@ ba_restockPaperPlanters(){
 ;after the other.
 ba_coconutPaperTokenLink(){
 	global CoconutPaperTokenField, FwdKey, BackKey, LeftKey, RightKey
+	local before := ba_coconutPaperBaseline(), now := "", last := "", from, turns := 0
+	;The user's rules, 9 December: the trip is for the coconuts the harvest left
+	;behind, so it is skipped when the hotbar already shows more than before the
+	;harvest, ends as soon as it does, and gives up after 3 minutes rather than
+	;circling a field all night. Two reads in a row must agree: a count is never
+	;taken off one frame. With no count from before the harvest, the old fixed
+	;round of 25 turns.
+	if ((before != "") && ((now := ext_hotbarItemCount("coconut")) != "") && (now > before))
+		return ba_coconutPaperGot(before, now, "already there after the harvest - no trip")
+	ba_coconutPaperAtSpot(0)
 	nm_updateAction("Planters")
 	nm_setShiftLock(0)
 	nm_Reset()
@@ -22157,7 +24975,8 @@ ba_coconutPaperTokenLink(){
 	nm_gotoField(CoconutPaperTokenField)
 	Sleep 500
 	nm_setStatus("Collecting", "Token Link")
-	Loop 25 {
+	from := nowUnix()
+	Loop {
 		sendinput "{" RightKey " down}"
 		Sleep 350
 		sendinput "{" RightKey " up}{" BackKey " down}"
@@ -22175,8 +24994,66 @@ ba_coconutPaperTokenLink(){
 		sendinput "{" RightKey " up}{" FwdKey " down}"
 		Sleep 700
 		sendinput "{" FwdKey " up}"
+		turns++
+		if (before = "") {
+			if (turns >= 25)
+				break
+			continue
+		}
+		now := ext_hotbarItemCount("coconut")
+		if ((now != "") && (now > before) && (now = last))
+			return ba_coconutPaperGot(before, now, "after " (nowUnix() - from) " s of token link")
+		last := now
+		if (nowUnix() - from >= 180) {
+			ba_coconutPaperLog("coconuts", , , before " before the harvest - " ((now = "") ? "not read" : now)
+				. " after 3 min of token link - given up")
+			nm_setStatus("Warning", "Token Link: no coconuts in 3 min (" before " before the harvest)")
+			;the hotbar as it was, for whoever has to find out why
+			ba_coconutPaperShot(before "-given_up")
+			break
+		}
 	}
 	Sleep 500
+}
+;The coconut count before the paper planter's harvest, which the token link
+;trip after it is measured against; "" when it was not read.
+ba_coconutPaperBaseline(set := -1){
+	static n := ""
+	if (set != -1)
+		n := set
+	return n
+}
+;Read the coconut count off the hotbar, and say it in the planter log.
+ba_coconutPaperCount(when){
+	local n := ext_hotbarItemCount("coconut")
+	ba_coconutPaperLog("coconuts", , , ((n = "") ? "not read" : n) " " when)
+	return n
+}
+;The coconuts are in: the log, the status, and a picture of the screen.
+ba_coconutPaperGot(before, now, how){
+	ba_coconutPaperLog("coconuts", , , before " before the harvest - " now " (+" (now - before) ") " how)
+	nm_setStatus("Collected", "Coconuts " before " to " now " (+" (now - before) ") " how)
+	ba_coconutPaperShot(before "-" now)
+}
+;A picture of the Roblox window in settings\coconut_shots, the newest 200 kept:
+;about a week of harvests, 200 KB each.
+ba_coconutPaperShot(tag){
+	global windowX, windowY, windowWidth, windowHeight
+	local dir := A_WorkingDir "\settings\coconut_shots", pBM, names := "", name, n := 0
+	try DirCreate dir
+	GetRobloxClientPos()
+	pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+	try Gdip_SaveBitmapToFile(pBM, dir "\" FormatTime(, "yyyyMMdd_HHmmss") "_" tag ".jpg", 80)
+	Gdip_DisposeImage(pBM)
+	loop files dir "\*.jpg"
+		names .= A_LoopFileName "`n", n++
+	if (n <= 200)
+		return
+	;names start with the time, so in order they are oldest first
+	names := Sort(RTrim(names, "`n"))
+	for name in StrSplit(names, "`n")
+		if (A_Index <= n - 200)
+			try FileDelete dir "\" name
 }
 ;that spot is reached by its own path rather than the coconut field one
 ba_planterPath(fieldName, planterNum){
@@ -22243,42 +25120,28 @@ ba_placePlanter(fieldName, planter, planterNum, atField:=0){
 	Loop 10
 	{
 		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-
 		if (A_Index = 1)
 		{
-			; wait for red vignette effect to disappear
-			Loop 40
+			; wait for the item menu to draw (OCR, replaces the old bitmaps["item"] check)
+			if !nm_InventoryWaitReady(hwnd, offsetY)
 			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", planterName)
-						LostPlanters.=planterName
-						ba_saveConfig_()
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-					}
-				}
+				nm_setStatus("Missing", planterName)
+				LostPlanters.=planterName
+				ba_saveConfig_()
+				return 0
 			}
 		}
+		nm_InventoryMouseAway() ; a hovered item shows its description instead of its name
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
 
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps[planterName], &planterPos, , , 306, , 10, , 5) != 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], , windowWidth//2-250, , , , 2, , 2) = 1)) {
+		planterPos := nm_OCRFindItem(pBMScreen, planterName) ; OCR item name search
+		if ((planterPos = "") || (nm_OCRFindWord(pBMScreen, "Yes", , windowWidth//2-250) = 1)) {
 			Gdip_DisposeImage(pBMScreen)
 			break
 		}
 		Gdip_DisposeImage(pBMScreen)
 
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(planterPos, InStr(planterPos, ",")+1)+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
+		MouseClickDrag "Left", windowX+30, windowY+planterPos+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
 		Sleep 200
 	}
 	Loop 50
@@ -22286,7 +25149,7 @@ ba_placePlanter(fieldName, planter, planterNum, atField:=0){
 		GetRobloxClientPos(hwnd)
 		loop 3 {
 			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
+			if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1) {
 				MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 				Sleep 150
 				Click
@@ -22312,8 +25175,9 @@ ba_placePlanter(fieldName, planter, planterNum, atField:=0){
 	Loop 10
 	{
 		Sleep 100
-		imgPos := nm_imgSearch("3Planters.png",30,"lowright")
-		If (imgPos[1] = 0){
+		;the game's notice, by picture or, since Roblox's new font, by OCR
+		notice := ext_planterNotice()
+		If (notice = "3planters"){
 			MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
 			MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
 			nm_setStatus("Error", "3 Planters already placed!`nMaxAllowedPlanters has been reduced.")
@@ -22321,12 +25185,10 @@ ba_placePlanter(fieldName, planter, planterNum, atField:=0){
 			Sleep 500
 			return 3
 		}
-		imgPos := nm_imgSearch("planteralready.png",30,"lowright")
-		If (imgPos[1] = 0){
+		If (notice = "already"){
 			return 2
 		}
-		imgPos := nm_imgSearch("standing.png",30,"lowright")
-		If (imgPos[1] = 0){
+		If (notice = "standing"){
 			return 4
 		}
 	}
@@ -22340,9 +25202,12 @@ ba_harvestPlanter(planterNum){
 	planterName:=PlanterName%planterNum%
 	fieldName:=PlanterField%planterNum%
 	nm_setShiftLock(0)
-	nm_Reset(1, ((GatherPlanterLoot = 1) && ((fieldname = "Rose") || (fieldname = "Pine Tree") || (fieldname = "Pumpkin") || (fieldname = "Cactus") || (fieldname = "Spider"))) ? min(20000, (60-HiveBees)*1000) : 0)
-	nm_setStatus("Traveling", planterName . " (" . fieldName . ")")
-	nm_gotoPlanter(ba_planterPath(fieldName, planterNum))
+	;sipping hands the paper planter over from right underneath it
+	if !(ba_isReservedSlot(planterNum) && ba_coconutPaperAtSpot()) {
+		nm_Reset(1, ((GatherPlanterLoot = 1) && ((fieldname = "Rose") || (fieldname = "Pine Tree") || (fieldname = "Pumpkin") || (fieldname = "Cactus") || (fieldname = "Spider"))) ? min(20000, (60-HiveBees)*1000) : 0)
+		nm_setStatus("Traveling", planterName . " (" . fieldName . ")")
+		nm_gotoPlanter(ba_planterPath(fieldName, planterNum))
+	}
 	if (ba_isReservedSlot(planterNum)) {
 		paperGrown := ba_coconutPaperMeasure()
 		;a bar that reads short is the answer already: come back when it says it
@@ -22356,6 +25221,9 @@ ba_harvestPlanter(planterNum){
 			return 1
 		}
 	}
+	;what the token link trip after the harvest is measured against
+	if ba_isReservedSlot(planterNum)
+		ba_coconutPaperBaseline(ba_coconutPaperCount("before the harvest"))
 	nm_setStatus("Collecting", (planterName . " (" . fieldName . ")"))
 	if (ba_isReservedSlot(planterNum)) {
 		findPlanter := 0
@@ -22369,6 +25237,11 @@ ba_harvestPlanter(planterNum){
 		}
 		if (!findPlanter)
 			sendinput "{" SC_Space " up}"
+		;not found from where sipping stood: a reset and the walk settle it, rather
+		;than the phantom check below, which finds the spare Paper planters in the
+		;inventory and clears a slot whose planter is still in the ground
+		if (!findPlanter && ba_coconutPaperAtSpot())
+			return 0
 	} else {
 		while ((A_Index <= 5) && !(findPlanter := (nm_imgSearch("e_button.png",10)[1] = 0)))
 			Sleep 200
@@ -22436,12 +25309,15 @@ ba_harvestPlanter(planterNum){
 
 		Sleep 50 ; wait for game to update frame
 		GetRobloxClientPos(hwnd)
-		if (((HarvestFullGrown = 1) || ba_isReservedSlot(planterNum)) && !PlanterHarvestNow%planterNum%) {
+		;the reserved slot's own Paper planter always says No to an early harvest,
+		;whatever PlanterHarvestNow says (the user's rule, 9 December)
+		paperOwn := ba_isReservedSlot(planterNum) && (planterName = "PaperPlanter")
+		if (((HarvestFullGrown = 1) || ba_isReservedSlot(planterNum)) && (!PlanterHarvestNow%planterNum% || paperOwn)) {
 			;The "not fully grown" dialog takes a moment to come up, and three
 			;screenshots taken back to back can all land before it does. Give it time.
 			loop 6 {
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["no"], &pos, , , , , 2, , 3) = 1) {
+				if (nm_OCRFindNo(pBMScreen, &pos) = 1) {
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 					Sleep 150
 					Click
@@ -22461,9 +25337,13 @@ ba_harvestPlanter(planterNum){
 			;mean the dialog was missed, and falling through from here clears the slot
 			;and records a harvest for a planter still standing in the field. The bar
 			;settles it: still there means still growing, so come back when it says.
+			;Only a bar part filled says so. A finished label is the planter the press
+			;has just collected, which gives no dialog: on 9 December at 21:01 one was
+			;read at 100% with the pollen from that harvest already on screen, the
+			;harvest went unrecorded and the token link trip never left.
 			if (ba_isReservedSlot(planterNum)) {
 				paperGrown := ba_coconutPaperMeasure(1)
-				if (paperGrown > 0) {
+				if ((paperGrown > 0) && (paperGrown < 1)) {
 					paperGrow := ba_effectiveGrowTime(planterNum, 1, paperGrown)
 					ba_coconutPaperPredict(paperGrow)
 					PlanterHarvestTime%planterNum% := nowUnix() + Round(Max(60, (1 - paperGrown) * paperGrow * 3600))
@@ -22475,9 +25355,12 @@ ba_harvestPlanter(planterNum){
 			}
 		}
 		else {
-			loop 3 {
+			;Same wait as the No button above, for the same reason: three screenshots
+			;100ms apart can all land before the dialog does, and nothing was clicked.
+			confirmed := 0
+			loop 6 {
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
+				if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1) {
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 					Sleep 150
 					Click
@@ -22486,10 +25369,25 @@ ba_harvestPlanter(planterNum){
 					Gdip_DisposeImage(pBMScreen)
 					If PlanterHarvestNow%planterNum%
 						IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" planterNum
+					confirmed := 1
 					break
 				}
 				Gdip_DisposeImage(pBMScreen)
-				Sleep 50 ; delay in case of lag
+				Sleep 250
+			}
+			;No dialog is what a full grown planter gives, and also what a missed one
+			;looks like, and falling through counts a harvest either way. Still standing
+			;at it, the E prompt tells them apart: a collected planter leaves none.
+			;Returning 0 has the caller come back and try again.
+			if (!confirmed) {
+				GetRobloxClientPos(hwnd)
+				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|200|120")
+				standing := (Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , , , 2, , 6) = 1)
+				Gdip_DisposeImage(pBMScreen)
+				if (standing) {
+					nm_setStatus("Retrying", planterName " (" fieldName "): still there, the harvest was not confirmed")
+					return 0
+				}
 			}
 		}
 
@@ -22557,7 +25455,7 @@ ba_harvestPlanter(planterNum){
 			}
 			;no walk-back path exists for the coconut paper spot
 			if (ba_isReservedSlot(planterNum))
-				nm_Reset()
+				nm_Reset(), ba_coconutPaperAtSpot(0)
 			else
 				nm_walkFrom(fieldName)
 			DisconnectCheck()
@@ -22677,7 +25575,7 @@ mp_Planter() { ;//todo: merge these manual planter functions as much as possible
 
 	If (PlanterMode != 1)
 		Return
-	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
+	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt() || ext_mondoErrandsPaused())
 		return
 
 	; if enabled, take any/all planter screenshots before further planter actions
@@ -22828,40 +25726,26 @@ mp_PlantPlanter(PlanterIndex) {
 	Loop 10
 	{
 		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-
 		if (A_Index = 1)
 		{
-			; wait for red vignette effect to disappear
-			Loop 40
+			; wait for the item menu to draw (OCR, replaces the old bitmaps["item"] check)
+			if !nm_InventoryWaitReady(hwnd, offsetY)
 			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", MPlanterName)
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-					}
-				}
+				nm_setStatus("Missing", MPlanterName)
+				return 0
 			}
 		}
+		nm_InventoryMouseAway() ; a hovered item shows its description instead of its name
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
 
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps[MPlanterName], &planterPos, , , 306, , 10, , 5) != 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], , windowWidth//2-250, , , , 2, , 2) = 1)) {
+		planterPos := nm_OCRFindItem(pBMScreen, MPlanterName) ; OCR item name search
+		if ((planterPos = "") || (nm_OCRFindWord(pBMScreen, "Yes", , windowWidth//2-250) = 1)) {
 			Gdip_DisposeImage(pBMScreen)
 			break
 		}
 		Gdip_DisposeImage(pBMScreen)
 
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(planterPos, InStr(planterPos, ",")+1)+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
+		MouseClickDrag "Left", windowX+30, windowY+planterPos+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
 		Sleep 200
 	}
 	Loop 50
@@ -22869,7 +25753,7 @@ mp_PlantPlanter(PlanterIndex) {
 		GetRobloxClientPos(hwnd)
 		loop 3 {
 			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
+			if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1) {
 				MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 				Sleep 150
 				Click
@@ -22893,18 +25777,17 @@ mp_PlantPlanter(PlanterIndex) {
 	Loop 10
 	{
 		Sleep 100
-		imgPos := nm_imgSearch("3Planters.png",30,"lowright")
-		If (imgPos[1] = 0){
+		;the game's notice, by picture or, since Roblox's new font, by OCR
+		notice := ext_planterNotice()
+		If (notice = "3planters"){
 			nm_setStatus("Error", "3 Planters already placed!")
 			Sleep 500
 			return 3
 		}
-		imgPos := nm_imgSearch("planteralready.png",30,"lowright")
-		If (imgPos[1] = 0){
+		If (notice = "already"){
 			return 2
 		}
-		imgPos := nm_imgSearch("standing.png",30,"lowright")
-		If (imgPos[1] = 0){
+		If (notice = "standing"){
 			return 4
 		}
 	}
@@ -22977,40 +25860,26 @@ mp_UseGlitter(PlanterIndex, atField:=0) {
 	Loop 10
 	{
 		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
-
 		if (A_Index = 1)
 		{
-			; wait for red vignette effect to disappear
-			Loop 40
+			; wait for the item menu to draw (OCR, replaces the old bitmaps["item"] check)
+			if !nm_InventoryWaitReady(hwnd, offsetY)
 			{
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["item"], , , , 6, , 2) = 1)
-					break
-				else
-				{
-					if (A_Index = 40)
-					{
-						Gdip_DisposeImage(pBMScreen)
-						nm_setStatus("Missing", "Glitter")
-						return 0
-					}
-					else
-					{
-						Sleep 50
-						Gdip_DisposeImage(pBMScreen)
-						pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|306|" Max(480, windowHeight-offsetY-150))
-					}
-				}
+				nm_setStatus("Missing", "Glitter")
+				return 0
 			}
 		}
+		nm_InventoryMouseAway() ; a hovered item shows its description instead of its name
+		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+150 "|" windowWidth//2 "|" Max(480, windowHeight-offsetY-150))
 
-		if ((Gdip_ImageSearch(pBMScreen, bitmaps["glitter"], &glitterPos, , , 306, , 10, , 5) != 1)) {
+		glitterPos := nm_OCRFindItem(pBMScreen, "glitter") ; OCR item name search
+		if ((glitterPos = "")) {
 			Gdip_DisposeImage(pBMScreen)
 			break
 		}
 		Gdip_DisposeImage(pBMScreen)
 
-		MouseClickDrag "Left", windowX+30, windowY+SubStr(glitterPos, InStr(glitterPos, ",")+1)+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
+		MouseClickDrag "Left", windowX+30, windowY+glitterPos+190, windowX+windowWidth//2, windowY+windowHeight//2, 5
 		Sleep 200
 	}
 
@@ -23129,7 +25998,7 @@ mp_HarvestPlanter(PlanterIndex) {
 		if ((PlanterHarvestFull%PlanterIndex% == "Full") && !PlanterHarvestNow%PlanterIndex%) {
 			loop 3 {
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["no"], &pos, , , , , 2, , 3) = 1) {
+				if (nm_OCRFindNo(pBMScreen, &pos) = 1) {
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 					Sleep 150
 					Click
@@ -23148,7 +26017,7 @@ mp_HarvestPlanter(PlanterIndex) {
 		else {
 			loop 3 {
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["yes"], &pos, , , , , 2, , 2) = 1) {
+				if (nm_OCRFindWord(pBMScreen, "Yes", &pos) = 1) {
 					MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
 					Sleep 150
 					Click
@@ -23261,6 +26130,31 @@ Background(){
  * Force start: errors/info are suppressed.
  * RC start: errors/info are sent to status instead of msgboxes.
  */
+;Every settings window stays on top and opens in the middle of the screen,
+;over the part of Roblox the checks read: the disconnection, the hive prompt,
+;a planter's Yes and No. The Coconut (Paper) one, left open on 8 December,
+;blinded the macro for an hour - nine resets and a reconnection, seven times
+;over - until it was closed. So they are closed when the macro starts, each
+;through its own Close, as its X would. Windows without a title bar (the
+;status bar, the overlays) stay, and so do message boxes.
+ext_closeSettingsWindows(){
+	global MainGui
+	local hwnd, style, closed := 0, detect := A_DetectHiddenWindows
+	;listed hidden ones too and sorted by their own style below: without it a
+	;test over SSH listed none at all, visible ones included
+	DetectHiddenWindows 1
+	for hwnd in WinGetList("ahk_class AutoHotkeyGUI ahk_pid " ProcessExist()) {
+		style := WinGetStyle(hwnd)
+		;WS_VISIBLE, and WS_CAPTION, which is two bits
+		if ((hwnd != MainGui.Hwnd) && (style & 0x10000000) && ((style & 0xC00000) = 0xC00000)) {
+			try WinClose(hwnd)
+			closed++
+		}
+	}
+	DetectHiddenWindows detect
+	if closed
+		nm_setStatus("Closing", closed " settings window" ((closed > 1) ? "s" : "") " left open over Roblox")
+}
 start(*){
 	global
 	UnlockStartButton() => (MainGui["StartButton"].Enabled := 1, Hotkey(StartHotkey, "On"), nm_LockTabs(0), nm_setStatus("Error", "Incorrect Roblox Configuration"))
@@ -23270,6 +26164,7 @@ start(*){
 	MainGui["StartButton"].Enabled := 0
 	Hotkey StartHotkey, "Off"
 	nm_setStatus("Begin", "Macro")
+	ext_closeSettingsWindows()
 
 	;//todo: make startup errors an array
 	
@@ -23538,7 +26433,7 @@ start(*){
 	try run
 	(
 	'"' exe_path32 '" /script "' A_WorkingDir '\submacros\background.ahk" "' 0 '" "' 0 '" "' StingerCheck '" "' 0 '" '
-	'"' AnnounceGuidingStar '" "' ReconnectInterval '" "' ReconnectHour '" "' ReconnectMin '" "' EmergencyBalloonPingCheck '" "' ConvertBalloon '" "' NightMemoryMatchCheck '" "' 0 '"'
+	'"' AnnounceGuidingStar '" "' ReconnectInterval '" "' ReconnectHour '" "' ReconnectMin '" "' EmergencyBalloonPingCheck '" "' ConvertBalloon '" "' NightMemoryMatchCheck '" "' 0 '" "' GuidDataShots '" "' ((ext_fleetMyRole = "guid") ? 1 : 0) '"'
 	)
 	;(re)start stat monitor
 	global SessionTotalHoney, HoneyAverage
@@ -23683,6 +26578,21 @@ nm_WM_COPYDATA(wParam, lParam, *){
 	global LastGuid, PMondoGuid, MondoAction, MondoBuffCheck, currentWalk, FwdKey, BackKey, LeftKey, RightKey, SC_Space
 	StringAddress := NumGet(lParam + 2*A_PtrSize, "Ptr")  ; Retrieves the CopyDataStruct's lpData member.
 	StringText := StrGet(StringAddress)  ; Copy the string out of the structure.
+	;a screenshot background.ahk took for the passive reader's data: reported
+	;with its file, and nothing else - wParam 1 types in the chat
+	if (wParam = 2) {
+		nm_setStatus("Detected", StringText)
+		return 0
+	}
+	;a guid's charge and where its star landed, for the fleet
+	if (wParam = 3) {
+		ext_fleetSayCharge(StringText)
+		return 0
+	}
+	if (wParam = 4) {
+		ext_fleetSayGuiding(StringText)
+		return 0
+	}
 	if(wParam=1){ ;guiding star detected
 		nm_setStatus("Detected", "Guiding Star in " . StringText)
 		;pause
