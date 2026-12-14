@@ -226,6 +226,16 @@ Check(!SipDriftRun({last: 0, slow: 0, hist: []}, [[0, 0.30], [300, 0.31], [600, 
 Check(SipDriftRun({last: 0, slow: 0, hist: []}, [[0, 0.30], [300, 0.30], [600, 0.30]]) = 3
 	, "sipping drift: a planter that stops growing, with no usual pace yet")
 Check((Abs(ext_sipDriftUsual([1.5, 1.9, 1.6, 1.7]) - 1.65) < 1e-9) && (ext_sipDriftUsual([1.5]) = 2), "sipping drift: the usual pace")
+;a finished read long before the planter is due: pressed once a cycle
+pe := {cycle: 0, prev: 0}
+Check((ext_paperEarly(pe, "try", 7, 5000, 100) = 100) && !ext_paperEarly(pe, "try", 7, 100, 200), "grown early: checked once a cycle")
+Check((ext_paperEarly(pe, "no", 7, 100, 300) = 5000) && !ext_paperEarly(pe, "no", 7, 5000, 400), "grown early: a No gives the time back, once")
+pe := {cycle: 0, prev: 0}
+Check(!ext_paperEarly(pe, "no", 8, 5000, 100) && !ext_paperEarly(pe, "try", 8, 5000, 200), "grown early: no check after a No of the cycle")
+Check(ext_paperEarly(pe, "try", 9, 6000, 300) = 300, "grown early: the next cycle is checked again")
+pe := {cycle: 0, prev: 0}
+ext_paperEarly(pe, "try", 10, 7000, 100)
+Check(!ext_paperEarly(pe, "no", 11, 9000, 200), "grown early: a No of a later cycle gives back nothing stale")
 
 ;The item menu (extensions\inventory.ahk): the whole list of the test PC's
 ;account on 10 December, 16 captures six notches apart, as ext_invScan takes

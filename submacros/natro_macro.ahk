@@ -24027,6 +24027,28 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 		, ((p > 0) && (p < 1)) ? Round(ba_effectiveGrowTime(CoconutPaperSlot, 1, p), 3) : "")
 	return p
 }
+;A finished label long before the planter is due is either something else
+;that green (a Bloom, a Windy Bee, a Puffshroom's health bar) or the planter,
+;really grown, because the harvest before it never happened: the placing that
+;follows a harvest is confirmed by the game's "already a planter" alert, which
+;the old planter gives as well. On 11 December at 19:16 that cost 26 minutes
+;of a grown planter left standing, and the user saw it again on 14 December
+;at "173 min early". Pressing E settles it, since a planter that is not grown
+;asks first and the reserved slot always answers No. So the first such read
+;of a cycle makes the planter due at once ("try", 1 if it did), and the time
+;it replaced is given back when the planter says No ("no"). Once a cycle at
+;most, and none after any No of the cycle: a Bloom in sight for an hour costs
+;one press, not one every read.
+ba_coconutPaperEarly(op){
+	global PlanterHarvestTime3, CoconutPaperCycle, CoconutPaperSlot
+	static state := {cycle: 0, prev: 0}
+	local due
+	if !(due := ext_paperEarly(state, op, CoconutPaperCycle, PlanterHarvestTime3, nowUnix()))
+		return 0
+	PlanterHarvestTime3 := due
+	IniWrite PlanterHarvestTime3, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" CoconutPaperSlot
+	return 1
+}
 ;Re-time the reserved planter from what its bar shows. RotUp raises the camera
 ;and points the view at the ground; this planter is overhead, so RotDown is
 ;what swings the view up to it. It has been in the ground since
@@ -24035,7 +24057,7 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 ;never puts a number on. read receives the fraction read, 0 for none.
 ba_coconutPaperTimeUpdate(note := "", &read := 0){
 	global CoconutPaperPlantedAt, CoconutPaperSlot, PlanterHarvestTime3, RotUp, RotDown, ZoomOut
-	local p := 0, grow
+	local p := 0, grow, early, check
 	nm_setStatus("Checking", "Paper Planter growth")
 	sendinput "{" RotDown " 4}"
 	Sleep 800
@@ -24046,13 +24068,15 @@ ba_coconutPaperTimeUpdate(note := "", &read := 0){
 		sendinput "{" ZoomOut "}"
 	}
 	;Finished a quarter of an hour or more before the last reading said is not
-	;believed: with the planter's own bar out of sight, the finished green can
-	;still be a Bloom's or a Windy Bee's (see ba_coconutPaperDetection). It
-	;counts as a read missed, so two in a row still send the macro back to the
-	;planter, and the harvest itself presses E whatever the bar says.
+	;taken as a reading: with the planter's own bar out of sight, the finished
+	;green can still be a Bloom's or a Windy Bee's (see ba_coconutPaperDetection).
+	;It counts as a read missed, and the first one of a cycle sends the macro
+	;to press E on it (ba_coconutPaperEarly).
 	if ((p >= 1) && (PlanterHarvestTime3 < 2147483647) && (PlanterHarvestTime3 - nowUnix() > 900)) {
-		ba_coconutPaperLog("read_doubtful", 1, , "finished " Round((PlanterHarvestTime3 - nowUnix())/60) " min early" ((note != "") ? " - " note : ""))
-		nm_setStatus("Warning", "Paper Planter read as grown " Round((PlanterHarvestTime3 - nowUnix())/60) " min early, not believed" ba_dumpProShopScreen("planterbar_doubtful", 1))
+		early := Round((PlanterHarvestTime3 - nowUnix())/60)
+		check := ba_coconutPaperEarly("try")
+		ba_coconutPaperLog("read_doubtful", 1, , "finished " early " min early" (check ? " - checked with E" : "") ((note != "") ? " - " note : ""))
+		nm_setStatus("Warning", "Paper Planter read as grown " early " min early, " (check ? "checking it with E" : "not believed") ba_dumpProShopScreen("planterbar_doubtful", 1))
 		sendinput "{" RotUp " 4}"
 		return 0
 	}
@@ -25301,9 +25325,12 @@ ba_harvestPlanter(planterNum){
 					sleep 100
 					MouseMove windowX+350, windowY+offsetY+100
 					Gdip_DisposeImage(pBMScreen)
-					if (ba_isReservedSlot(planterNum))
+					;a No is the planter saying it is not grown: a check sent by a
+					;finished read too early gets the time it replaced back first
+					if (ba_isReservedSlot(planterNum)) {
+						ba_coconutPaperEarly("no")
 						ba_coconutPaperTimeUpdate()
-					else
+					} else
 						nm_PlanterTimeUpdate(FieldName)
 					return 1
 				}

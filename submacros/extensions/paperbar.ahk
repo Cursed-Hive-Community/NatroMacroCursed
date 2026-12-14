@@ -114,3 +114,22 @@ ext_sipDriftUsual(hist) {
 	n := s.Length
 	return Mod(n, 2) ? s[(n + 1) // 2] : (s[n // 2] + s[n // 2 + 1]) / 2
 }
+
+;The rule of ba_coconutPaperEarly (natro_macro.ahk), apart so NoticeSelfTest
+;can hold it to its cases. state is {cycle, prev}. "try" makes the planter due
+;now, once a cycle; "no" gives back the time a try of the same cycle replaced,
+;and ends the cycle's tries. Returns the new due time, or 0 to leave it.
+ext_paperEarly(state, op, cycle, due, now) {
+	local back
+	if (op = "try") {
+		if (state.cycle = cycle)
+			return 0
+		state.cycle := cycle, state.prev := due
+		return now
+	}
+	if (op != "no")
+		return 0
+	back := (state.prev && (state.cycle = cycle)) ? state.prev : 0
+	state.cycle := cycle, state.prev := 0
+	return back
+}

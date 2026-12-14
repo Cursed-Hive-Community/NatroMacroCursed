@@ -537,9 +537,15 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
       test PC. Before: 13 reads of 8 and 9 December called a planter 39 to
       93% grown finished, and one of them cost the token link of 21:01
 - [ ] a finished read a quarter of an hour or more before the last reading
-      said is not believed while sipping, logged `read_doubtful` with
+      said is not taken while sipping, logged `read_doubtful` with
       `proshop_debug_planterbar_doubtful.png`, and counts as a read missed
       `loads`
+- [x] the first such read of a cycle makes the planter due, once; a No
+      gives the time back and ends the cycle's checks; nothing stale is
+      given back to a later cycle `test`: NoticeSelfTest on the test PC
+- [ ] a planter left standing by a harvest that did not happen is
+      harvested at the next read, not 26 minutes later (11 December,
+      19:16) nor 173 (the user, 14 December) `untested`
 - [ ] no false finished read left in a day of sipping `loads`
 
 ### The whole item menu, read
