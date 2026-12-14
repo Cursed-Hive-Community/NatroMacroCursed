@@ -546,6 +546,12 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
 - [ ] a planter left standing by a harvest that did not happen is
       harvested at the next read, not 26 minutes later (11 December,
       19:16) nor 173 (the user, 14 December) `untested`
+- [x] a part grown planter in the ground more than twice its predicted
+      time (3 hours if none) is timed from the bar: the Red's read of 13
+      December, 69 h at 53%, gives 96 min `test`: NoticeSelfTest on the
+      test PC
+- [ ] a planter put in by another install of the same account is
+      harvested when grown, not a day later `untested`
 - [ ] no false finished read left in a day of sipping `loads`
 
 ### The whole item menu, read

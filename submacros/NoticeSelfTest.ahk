@@ -236,6 +236,10 @@ Check(ext_paperEarly(pe, "try", 9, 6000, 300) = 300, "grown early: the next cycl
 pe := {cycle: 0, prev: 0}
 ext_paperEarly(pe, "try", 10, 7000, 100)
 Check(!ext_paperEarly(pe, "no", 11, 9000, 200), "grown early: a No of a later cycle gives back nothing stale")
+;planted by another install: the Red's read of 13 December, 20:21
+Check(ext_paperAnchor(0.5326, 249983, "") = 5752, "planted elsewhere: 69 h in the ground at 53% is timed from the bar")
+Check(ext_paperAnchor(0.5, 20000, 2.5) = 4500, "planted elsewhere: past twice the predicted time")
+Check(!ext_paperAnchor(0.5, 3600, 2) && !ext_paperAnchor(0.9, 17000, 3) && !ext_paperAnchor(1, 249983, "") && !ext_paperAnchor(0, 249983, ""), "planted elsewhere: a planter on time, a finished one or none stands")
 
 ;The item menu (extensions\inventory.ahk): the whole list of the test PC's
 ;account on 10 December, 16 captures six notches apart, as ext_invScan takes

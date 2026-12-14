@@ -23921,6 +23921,8 @@ ba_readCoconutPaperProgress(){
 ;               time that implies for a planter that has been in the ground
 ;               for seconds_since_plant
 ;  read_failed  the bar could not be read at all
+;  reanchor     the bar says the planter went in at another time than this
+;               install thinks: seconds_since_plant is from the new time
 ;  harvest      it came out, so seconds_since_plant is the true grow time
 ;Plotting cycle against the harvest row's seconds_since_plant shows the
 ;degradation building up; the gap between one harvest and the next plant shows
@@ -24010,6 +24012,7 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 	shot := afterHarvest ? ba_dumpProShopScreen("planterbar_after", p > 0) : ba_dumpProShopScreen("planterbar", 1)
 	sendinput "{" RotUp " 4}"
 	Sleep 300
+	ba_coconutPaperAnchor(p)
 	if CoconutPaperPlantedAt
 		mins := Round((nowUnix() - CoconutPaperPlantedAt)/60)
 	if (p > 0)
@@ -24026,6 +24029,27 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 	ba_coconutPaperLog((p > 0) ? "read" : (afterHarvest ? "gone" : "read_failed"), (p > 0) ? Round(p, 4) : ""
 		, ((p > 0) && (p < 1)) ? Round(ba_effectiveGrowTime(CoconutPaperSlot, 1, p), 3) : "")
 	return p
+}
+;A planter part grown long after it was planted, by this install's count, was
+;not planted by it: another install of the same account, or the user by hand.
+;On 13 December the Red, back from a crash, read at 53% the planter the test
+;PC had put in 89 minutes before, took it for its own of 10 December (69 hours
+;in the ground), worked out a 49 hour grow time and came back 23 hours later:
+;the planter stood grown for some 18 of them. So the time it went in is taken
+;from the bar instead (ext_paperAnchor), and the reading goes on from there.
+ba_coconutPaperAnchor(p){
+	global CoconutPaperPlantedAt, CoconutPaperPredicted
+	local since, was
+	if !CoconutPaperPlantedAt
+		return 0
+	was := nowUnix() - CoconutPaperPlantedAt
+	if !(since := ext_paperAnchor(p, was, CoconutPaperPredicted))
+		return 0
+	CoconutPaperPlantedAt := nowUnix() - since
+	IniWrite CoconutPaperPlantedAt, "settings\nm_config.ini", "Planters", "CoconutPaperPlantedAt"
+	ba_coconutPaperLog("reanchor", Round(p, 4), , "planted " Round(since/60) " min ago by the bar, not " Round(was/3600, 1) " h")
+	nm_setStatus("Warning", "Paper Planter not planted when this macro thought: " Round(p*100, 1) "% grown, timed from the bar")
+	return 1
 }
 ;A finished label long before the planter is due is either something else
 ;that green (a Bloom, a Windy Bee, a Puffshroom's health bar) or the planter,
@@ -24081,6 +24105,7 @@ ba_coconutPaperTimeUpdate(note := "", &read := 0){
 		return 0
 	}
 	read := p
+	ba_coconutPaperAnchor(p)
 	if (p > 0) {
 		grow := ba_effectiveGrowTime(CoconutPaperSlot, 1, p)
 		ba_coconutPaperPredict(grow)

@@ -133,3 +133,14 @@ ext_paperEarly(state, op, cycle, due, now) {
 	state.cycle := cycle, state.prev := 0
 	return back
 }
+
+;Seconds a planter p grown has been in the ground, when since (this install's
+;count) cannot be right: more than twice the grow time it should take and still
+;not grown. That grow time is the last one predicted, or 3 hours, the slowest
+;seen (13 December, sipping off). Returns 0 when since stands.
+ext_paperAnchor(p, since, pred) {
+	local ref := (IsNumber(pred) && (pred > 0)) ? pred : 3
+	if ((p <= 0) || (p >= 1) || (since <= 2 * ref * 3600))
+		return 0
+	return Round(p * ref * 3600)
+}
