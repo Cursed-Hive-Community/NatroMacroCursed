@@ -702,6 +702,7 @@ nm_status(status)
 				. (discordUIDCommands
 					? "Reply ``" commandPrefix "keep`` or ``" commandPrefix "replace``: it is clicked at once."
 					: "Choose in the game: answering from Discord needs a command whitelist (discordUIDCommands).")
+				. ((ssCheck = 1) ? "\nIts stats, old and new, are in the screenshot just above." : "")
 				, 16776960, discordUID ? ("<@" discordUID ">") : "")
 		else
 			discord.Unpin()
@@ -752,6 +753,9 @@ nm_status(status)
 		if ((ssCheck = 1)
 			&& (((CriticalSSCheck = 1) && (content != ""))
 			|| ((AmuletSSCheck = 1) && InStr(stateString, "Amulet"))
+			;the choice left open (extensions\amulet.ahk) is decided on its stats,
+			;which only the picture shows: sent whatever the amulet box says
+			|| ((state = "Detected") && InStr(stateString, "amulet choice is open"))
 			|| ((MachineSSCheck = 1) && (state = "Collected"))
 			|| ((BalloonSSCheck = 1) && (stateString = "Converting: Balloon"))
 			|| (((state = "Detected") || (state = "Keeping")) && (InStr(stateString, "Auto-Jelly") || InStr(stateString, "Bitterberry Auto-Feeder")))

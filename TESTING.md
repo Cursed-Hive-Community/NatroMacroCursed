@@ -712,6 +712,10 @@ game here.
       message kept at the bottom of the channel - posted again and the old
       one deleted, four seconds after anything else is sent - until the
       choice goes `loads`
+- [ ] the line beside it carries a screenshot of the window, old and new
+      stats, whatever the amulet screenshot box says (screenshots on), and
+      the kept message points to it `loads` (Status.ahk validated on the
+      test PC)
 - [ ] ?keep and ?replace are refused while no command whitelist is set;
       otherwise clicked at once, a gathering trip let go of the mouse and
       cut short; refused, and the new amulet said, when the window shows
