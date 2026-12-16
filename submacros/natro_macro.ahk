@@ -24012,6 +24012,7 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 	shot := afterHarvest ? ba_dumpProShopScreen("planterbar_after", p > 0) : ba_dumpProShopScreen("planterbar", 1)
 	sendinput "{" RotUp " 4}"
 	Sleep 300
+	p := ba_coconutPaperTrust(p)
 	ba_coconutPaperAnchor(p)
 	if CoconutPaperPlantedAt
 		mins := Round((nowUnix() - CoconutPaperPlantedAt)/60)
@@ -24029,6 +24030,23 @@ ba_coconutPaperMeasure(afterHarvest := 0){
 	ba_coconutPaperLog((p > 0) ? "read" : (afterHarvest ? "gone" : "read_failed"), (p > 0) ? Round(p, 4) : ""
 		, ((p > 0) && (p < 1)) ? Round(ba_effectiveGrowTime(CoconutPaperSlot, 1, p), 3) : "")
 	return p
+}
+;Some other two tone bar in sight is read for the planter's, always lower than
+;it: on 16 December at 05:34 the planter, 96% grown, was read at 2%, then 10%,
+;23% and 11%, each read moving the harvest hours away, and the grown planter
+;stood for hours. Reads like that, more than 5 points below the cycle's best,
+;went from 2 or 3 a day on 8 and 9 December to 29 on the 15th. Such a read is
+;not taken (ext_paperTrust in extensions\paperbar.ahk): logged, and counted
+;as a read missed. Returns the fraction to go by.
+ba_coconutPaperTrust(p){
+	global CoconutPaperCycle
+	static state := {cycle: 0, best: 0}
+	local kept := ext_paperTrust(state, p, CoconutPaperCycle)
+	if (kept != p) {
+		ba_coconutPaperLog("read_rejected", Round(p, 4), , "below the " Round(state.best*100, 1) "% read before")
+		nm_setStatus("Warning", "Paper Planter read at " Round(p*100, 1) "%, below the " Round(state.best*100, 1) "% read before - not taken")
+	}
+	return kept
 }
 ;A planter part grown long after it was planted, by this install's count, was
 ;not planted by it: another install of the same account, or the user by hand.
@@ -24058,14 +24076,16 @@ ba_coconutPaperAnchor(p){
 ;the old planter gives as well. On 11 December at 19:16 that cost 26 minutes
 ;of a grown planter left standing, and the user saw it again on 14 December
 ;at "173 min early". Pressing E settles it, since a planter that is not grown
-;asks first and the reserved slot always answers No. So the first such read
-;of a cycle makes the planter due at once ("try", 1 if it did), and the time
-;it replaced is given back when the planter says No ("no"). Once a cycle at
-;most, and none after any No of the cycle: a Bloom in sight for an hour costs
-;one press, not one every read.
+;asks first and the reserved slot always answers No. So such a read makes the
+;planter due at once ("try", 1 if it did), and the time it replaced is given
+;back when the planter says No ("no"). At most once in 20 minutes, and not for
+;20 minutes after a No: a Bloom in sight for an hour costs three presses, not
+;one every read. It was once a cycle until 16 December, when that one press
+;went on a false read at 03:39 and the planter, grown at 05:37, was then left
+;standing for hours, every read of it "not believed".
 ba_coconutPaperEarly(op){
 	global PlanterHarvestTime3, CoconutPaperCycle, CoconutPaperSlot
-	static state := {cycle: 0, prev: 0}
+	static state := {at: 0, cycle: 0, prev: 0}
 	local due
 	if !(due := ext_paperEarly(state, op, CoconutPaperCycle, PlanterHarvestTime3, nowUnix()))
 		return 0
@@ -24091,11 +24111,12 @@ ba_coconutPaperTimeUpdate(note := "", &read := 0){
 		Sleep 200
 		sendinput "{" ZoomOut "}"
 	}
+	p := ba_coconutPaperTrust(p)
 	;Finished a quarter of an hour or more before the last reading said is not
 	;taken as a reading: with the planter's own bar out of sight, the finished
 	;green can still be a Bloom's or a Windy Bee's (see ba_coconutPaperDetection).
-	;It counts as a read missed, and the first one of a cycle sends the macro
-	;to press E on it (ba_coconutPaperEarly).
+	;It counts as a read missed, and sends the macro to press E on it, at most
+	;once in 20 minutes (ba_coconutPaperEarly).
 	if ((p >= 1) && (PlanterHarvestTime3 < 2147483647) && (PlanterHarvestTime3 - nowUnix() > 900)) {
 		early := Round((PlanterHarvestTime3 - nowUnix())/60)
 		check := ba_coconutPaperEarly("try")

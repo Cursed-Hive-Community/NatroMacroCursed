@@ -540,9 +540,17 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
       said is not taken while sipping, logged `read_doubtful` with
       `proshop_debug_planterbar_doubtful.png`, and counts as a read missed
       `loads`
-- [x] the first such read of a cycle makes the planter due, once; a No
-      gives the time back and ends the cycle's checks; nothing stale is
-      given back to a later cycle `test`: NoticeSelfTest on the test PC
+- [x] such a read makes the planter due, at most once in 20 minutes and
+      not for 20 minutes after a No; a No gives the time back; nothing
+      stale is given back to a later cycle `test`: NoticeSelfTest on the
+      test PC. Once a cycle (4e64ef5) left a grown planter standing for
+      hours on 16 December, its one check spent on a false read
+- [x] a part grown read more than 5 points below the cycle's best is not
+      taken: the Red's cycle 1307 of 16 December, its four false reads
+      and the drops before them `test`: NoticeSelfTest. Replayed on the
+      Red's log of 5 to 16 December: 64 of 1,423 reads not taken
+- [ ] with false reads not taken, no grown planter left standing in a day
+      of sipping `untested`
 - [ ] a planter left standing by a harvest that did not happen is
       harvested at the next read, not 26 minutes later (11 December,
       19:16) nor 173 (the user, 14 December) `untested`

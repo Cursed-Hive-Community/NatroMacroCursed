@@ -212,6 +212,12 @@ SipDriftRun(state, reads) {
 			at := A_Index
 	return at
 }
+PaperJoin(parts*) {
+	local v, out := ""
+	for v in parts
+		out .= Round(v, 4) ","
+	return out
+}
 drift := {last: 0, slow: 0, hist: []}
 Check(!SipDriftRun(drift, [[1796859122, 0.0100], [1796859424, 0.0653], [1796859725, 0.1105], [1796860026, 0.1684], [1796860327, 0.2051], [1796860628, 0.2487], [1796860929, 0.2984], [1796861230, 0.3421], [1796861531, 0.3862], [1796861832, 0.4439], [1796862133, 0.4919], [1796862434, 0.5489], [1796862735, 0.6034], [1796863036, 0.6522], [1796863337, 0.7039], [1796863638, 0.7534], [1796863940, 0.8014], [1796864241, 0.8540], [1796864542, 0.9015], [1796864843, 0.9457], [1796865144, 0.9921]])
 	, "sipping drift: a good night's planter, never")
@@ -227,15 +233,21 @@ Check(SipDriftRun({last: 0, slow: 0, hist: []}, [[0, 0.30], [300, 0.30], [600, 0
 	, "sipping drift: a planter that stops growing, with no usual pace yet")
 Check((Abs(ext_sipDriftUsual([1.5, 1.9, 1.6, 1.7]) - 1.65) < 1e-9) && (ext_sipDriftUsual([1.5]) = 2), "sipping drift: the usual pace")
 ;a finished read long before the planter is due: pressed once a cycle
-pe := {cycle: 0, prev: 0}
-Check((ext_paperEarly(pe, "try", 7, 5000, 100) = 100) && !ext_paperEarly(pe, "try", 7, 100, 200), "grown early: checked once a cycle")
-Check((ext_paperEarly(pe, "no", 7, 100, 300) = 5000) && !ext_paperEarly(pe, "no", 7, 5000, 400), "grown early: a No gives the time back, once")
-pe := {cycle: 0, prev: 0}
-Check(!ext_paperEarly(pe, "no", 8, 5000, 100) && !ext_paperEarly(pe, "try", 8, 5000, 200), "grown early: no check after a No of the cycle")
-Check(ext_paperEarly(pe, "try", 9, 6000, 300) = 300, "grown early: the next cycle is checked again")
-pe := {cycle: 0, prev: 0}
-ext_paperEarly(pe, "try", 10, 7000, 100)
-Check(!ext_paperEarly(pe, "no", 11, 9000, 200), "grown early: a No of a later cycle gives back nothing stale")
+pe := {at: 0, cycle: 0, prev: 0}
+Check((ext_paperEarly(pe, "try", 7, 9000, 5000) = 5000) && !ext_paperEarly(pe, "try", 7, 5000, 5600), "grown early: checked, not again within 20 minutes")
+Check(ext_paperEarly(pe, "try", 7, 9000, 6200) = 6200, "grown early: checked again after 20 minutes, the same cycle")
+Check((ext_paperEarly(pe, "no", 7, 6200, 6300) = 9000) && !ext_paperEarly(pe, "no", 7, 9000, 6400), "grown early: a No gives the time back, once")
+Check(!ext_paperEarly(pe, "try", 7, 9000, 7000) && (ext_paperEarly(pe, "try", 7, 9000, 7700) = 7700), "grown early: no check for 20 minutes after a No")
+pe := {at: 0, cycle: 0, prev: 0}
+ext_paperEarly(pe, "try", 10, 7000, 5000)
+Check(!ext_paperEarly(pe, "no", 11, 9000, 5100), "grown early: a No of a later cycle gives back nothing stale")
+;the Red's cycle 1307, 16 December: reads below the best are some other bar
+pt := {cycle: 0, best: 0}, kept := []
+for v in [0.0199, 0.0885, 0.1308, 0.1731, 0.1949, 0.2613, 0.0345, 0.3398, 0.3535, 0.4286, 0.0952, 0.2222, 0.1724, 1, 0.6464, 0.7196, 0.9579, 0.0222, 0.1, 1, 0.2308, 1, 0.1071, 0]
+	kept.Push(ext_paperTrust(pt, v, 1307))
+Check(PaperJoin(kept*) = PaperJoin(0.0199, 0.0885, 0.1308, 0.1731, 0.1949, 0.2613, 0, 0.3398, 0.3535, 0.4286, 0, 0, 0, 1, 0.6464, 0.7196, 0.9579, 0, 0, 1, 0, 1, 0, 0)
+	, "planter reads: the four false ones of 16 December and the drops before them are not taken")
+Check((ext_paperTrust(pt, 0.40, 1307) = 0) && (ext_paperTrust(pt, 0.92, 1307) = 0.92) && (ext_paperTrust(pt, 0.02, 1308) = 0.02), "planter reads: within 5 points is kept, a new cycle starts again")
 ;planted by another install: the Red's read of 13 December, 20:21
 Check(ext_paperAnchor(0.5326, 249983, "") = 5752, "planted elsewhere: 69 h in the ground at 53% is timed from the bar")
 Check(ext_paperAnchor(0.5, 20000, 2.5) = 4500, "planted elsewhere: past twice the predicted time")

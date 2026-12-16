@@ -116,22 +116,41 @@ ext_sipDriftUsual(hist) {
 }
 
 ;The rule of ba_coconutPaperEarly (natro_macro.ahk), apart so NoticeSelfTest
-;can hold it to its cases. state is {cycle, prev}. "try" makes the planter due
-;now, once a cycle; "no" gives back the time a try of the same cycle replaced,
-;and ends the cycle's tries. Returns the new due time, or 0 to leave it.
+;can hold it to its cases. state is {at, cycle, prev}. "try" makes the planter
+;due now, at most once in 20 minutes; "no" gives back the time a try of the
+;same cycle replaced, and holds the next try off for 20 minutes. Returns the
+;new due time, or 0 to leave it.
 ext_paperEarly(state, op, cycle, due, now) {
 	local back
 	if (op = "try") {
-		if (state.cycle = cycle)
+		if (now - state.at < 1200)
 			return 0
-		state.cycle := cycle, state.prev := due
+		state.at := now, state.cycle := cycle, state.prev := due
 		return now
 	}
 	if (op != "no")
 		return 0
 	back := (state.prev && (state.cycle = cycle)) ? state.prev : 0
-	state.cycle := cycle, state.prev := 0
+	state.at := now, state.prev := 0
 	return back
+}
+
+;A part grown read, kept or not (ba_coconutPaperTrust): a planter never goes
+;back, so one more than 5 points below the highest read of the cycle is some
+;other bar, and 0 is returned for it. state is {cycle, best}; the highest
+;starts again with each cycle, and with each start of the macro, which is
+;what lets a planter put in by another install be read at all. A finished
+;read is passed through and not kept: it is the one most often something
+;else's.
+ext_paperTrust(state, p, cycle) {
+	if (state.cycle != cycle)
+		state.cycle := cycle, state.best := 0
+	if ((p <= 0) || (p >= 1))
+		return p
+	if (p < state.best - 0.05)
+		return 0
+	state.best := Max(state.best, p)
+	return p
 }
 
 ;Seconds a planter p grown has been in the ground, when since (this install's
