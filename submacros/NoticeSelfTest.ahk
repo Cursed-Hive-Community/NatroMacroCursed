@@ -154,8 +154,10 @@ OnButton(pos, x1, x2) {
 ;which a grid filed under 8 read as 888. moving.png was taken for a smeared
 ;frame; it reads plainly, and these are its figures. blurred.png is the hotbar
 ;under a menu's blur and black.png Roblox reconnecting: nothing read off
-;either, rather than a wrong number.
-for name, want in Map("coconut_30", "6 30 23 1855 887", "coconut_0_grey", "6 0 22 1855 887"
+;either, rather than a wrong number. paper_0_grey is the Red out of Paper
+;Planters on 17 December: slot 7 drawn see-through over a dark backdrop, its
+;x0 too faint to read - why the Pro Shop trip is not sent by the hotbar.
+for name, want in Map("paper_0_grey", "6 32  173 979", "coconut_30", "6 30 23 1855 887", "coconut_0_grey", "6 0 22 1855 887"
 	, "coconut_10_grey", "6 10 13 1855 890", "coconut_9_grey", "6 9 12 1855 890", "coconut_18_grey", "6 18 9 1855 891"
 	, "coconut_38", "6 38 8 1855 891", "coconut_48", "6 48 99 1855 891", "coconut_49", "6 49 99 1855 891"
 	, "coconut_59", "6 59 98 1855 891", "coconut_27", "6 27 96 1855 896", "coconut_35", "6 35 95 1855 896"
@@ -175,7 +177,7 @@ Check(!IsObject(ext_hotbarIcon("no such item")), "an item with no picture is nev
 ;The Tropical Drink's picture, cut from slot 5 of coconut_30, for the goals
 ;(extensions\goals.ahk): found in slot 5 of every strip that shows the
 ;hotbar, faded or not, and nowhere on the blurred one or the black one.
-for name in ["coconut_30", "coconut_0_grey", "coconut_10_grey", "coconut_9_grey", "coconut_18_grey", "coconut_38", "coconut_48"
+for name in ["paper_0_grey", "coconut_30", "coconut_0_grey", "coconut_10_grey", "coconut_9_grey", "coconut_18_grey", "coconut_38", "coconut_48"
 	, "coconut_49", "coconut_59", "coconut_27", "coconut_35", "coconut_44", "coconut_62", "coconut_66", "coconut_67", "moving", "blurred", "black"] {
 	pBM := Gdip_CreateBitmapFromFile(A_ScriptDir "\..\tools\hotbar-shots\" name ".png")
 	score := 0
@@ -252,6 +254,10 @@ Check((ext_paperTrust(pt, 0.40, 1307) = 0) && (ext_paperTrust(pt, 0.92, 1307) = 
 Check(ext_paperAnchor(0.5326, 249983, "") = 5752, "planted elsewhere: 69 h in the ground at 53% is timed from the bar")
 Check(ext_paperAnchor(0.5, 20000, 2.5) = 4500, "planted elsewhere: past twice the predicted time")
 Check(!ext_paperAnchor(0.5, 3600, 2) && !ext_paperAnchor(0.9, 17000, 3) && !ext_paperAnchor(1, 249983, "") && !ext_paperAnchor(0, 249983, ""), "planted elsewhere: a planter on time, a finished one or none stands")
+;the Pro Shop: at once after a failed throw, else by the count placed, never
+;twice within 30 minutes
+Check(ext_paperRestockDue(3, 60, 1, 0, 100000) && ext_paperRestockDue(60, 60, 0, 0, 100000) && !ext_paperRestockDue(58, 60, 0, 0, 100000), "restock: a failed throw or the count reached sends the macro")
+Check(!ext_paperRestockDue(60, 60, 1, 99000, 100000) && ext_paperRestockDue(60, 60, 1, 98200, 100000), "restock: not again within 30 minutes of a trip")
 
 ;The item menu (extensions\inventory.ahk): the whole list of the test PC's
 ;account on 10 December, 16 captures six notches apart, as ext_invScan takes

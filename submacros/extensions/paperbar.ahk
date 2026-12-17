@@ -153,6 +153,17 @@ ext_paperTrust(state, p, cycle) {
 	return p
 }
 
+;When ba_coconutPaperRestock goes to the Pro Shop: every so many planters
+;placed, the user's setting, and at once after a throw that failed, the stock
+;being the likeliest reason. Never twice within 30 minutes, so a trip that
+;keeps failing, or a throw that fails for another reason, costs about 40 s
+;each half hour rather than the macro's whole time.
+ext_paperRestockDue(placed, every, failed, last, now) {
+	if (now - last < 1800)
+		return 0
+	return (failed || (placed >= every))
+}
+
 ;Seconds a planter p grown has been in the ground, when since (this install's
 ;count) cannot be right: more than twice the grow time it should take and still
 ;not grown. That grow time is the last one predicted, or 3 hours, the slowest

@@ -561,6 +561,18 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
 - [ ] a planter put in by another install of the same account is
       harvested when grown, not a day later `untested`
 - [ ] no false finished read left in a day of sipping `loads`
+- [x] the Pro Shop is due at once after a failed throw, else by the count
+      placed, never twice within 30 minutes `test`: NoticeSelfTest
+- [ ] a failed Pro Shop trip leaves the count placed as it was, so the trip
+      is tried again rather than forgotten (5 and 9 December, then out of
+      stock on 17 December) `loads`
+- [ ] out of Paper Planters, the macro restocks after one failed throw
+      instead of throwing for hours `loads`
+- [x] an empty slot's x0 over the dark spot under the field is not read,
+      so the hotbar cannot say the stock is out: the Red's capture of 17
+      December `test`: NoticeSelfTest
+- [ ] why the Pro Shop did not show the Paper Planter on 12 November, 5
+      and 9 December: the picture is now always kept `untested`
 
 ### The whole item menu, read
 

@@ -23281,13 +23281,8 @@ ba_planter(){
 		PlanterHarvestNow%CoconutPaperSlot%:=0
 		IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" CoconutPaperSlot
 	}
-	;stock up before the slot runs dry, counting the planters this macro has
-	;placed rather than reading the hotbar
-	if(CoconutPaperCheck && CoconutPaperRestock && (CoconutPaperPlaced >= CoconutPaperRestockEvery)) {
-		ba_restockPaperPlanters()
-		CoconutPaperPlaced:=0
-		IniWrite 0, "settings\nm_config.ini", "Planters", "CoconutPaperPlaced"
-	}
+	;stock up before the slot runs dry, and once a throw has failed
+	ba_coconutPaperRestock()
 	;refill the reserved Coconut (Paper) slot, so its one hour cycle is not
 	;held up behind the nectar optimisation below
 	if(CoconutPaperCheck && (PlanterName%CoconutPaperSlot%="none")) {
@@ -24761,6 +24756,7 @@ ba_placeCoconutPaper(atSpot := 0){
 			notice := ext_planterNotice()
 			if (notice = "already") {
 				nm_setStatus("Placed", "Paper Planter (Coconut)")
+				ba_coconutPaperThrowFailed(0)
 				return 1
 			}
 			if (notice = "3planters") {
@@ -24773,7 +24769,16 @@ ba_placeCoconutPaper(atSpot := 0){
 	;once with the planter in the ground all along, and nothing could say why -
 	;the game's notice, or something sitting over the corner it appears in
 	nm_setStatus("Error: Unable to place", "Paper Planter (Coconut)" ba_dumpProShopScreen("place", 1))
+	ba_coconutPaperThrowFailed(1)
 	return 0
+}
+;Has the last throw of a Paper Planter failed? Set by ba_placeCoconutPaper,
+;read by ba_coconutPaperRestock: an empty stock is the likeliest reason.
+ba_coconutPaperThrowFailed(set := ""){
+	static failed := 0
+	if (set != "")
+		failed := set
+	return failed
 }
 ;The Pro Shop stands just past the normal memory match, so the trip is composed
 ;of two legs rather than one path duplicating the other: the existing memory
@@ -24847,11 +24852,34 @@ ba_leaveProShop(){
 	;than leave the macro standing in a menu
 	nm_Reset()
 }
+;Stock up at the Pro Shop when ext_paperRestockDue says so. The count of
+;planters placed, and a failed throw, are only cleared once a trip has brought
+;the stock up or found it full. On 5 and 9 December the trip failed ("Paper
+;Planter not found in the Pro Shop") and the count was started again all the
+;same; on 17 December the stock ran out at 4:57 with the macro none the wiser,
+;and it threw from an empty slot for four and a half hours. The hotbar's x0
+;was no help: an empty slot is drawn see-through, and over the dark spot
+;under the field its x0 is too faint for extensions\hotbar.ahk to read.
+ba_coconutPaperRestock(){
+	global CoconutPaperCheck, CoconutPaperRestock, CoconutPaperRestockEvery, CoconutPaperPlaced
+	static tried := 0
+	if (!CoconutPaperCheck || !CoconutPaperRestock)
+		return
+	if !ext_paperRestockDue(CoconutPaperPlaced, CoconutPaperRestockEvery, ba_coconutPaperThrowFailed(), tried, nowUnix())
+		return
+	tried := nowUnix()
+	if !ba_restockPaperPlanters()
+		return
+	ba_coconutPaperThrowFailed(0)
+	CoconutPaperPlaced := 0
+	IniWrite 0, "settings\nm_config.ini", "Planters", "CoconutPaperPlaced"
+}
 ;Crafting Paper Planters at the Pro Shop. The shop always reopens on the same
 ;item, so a single click on the left arrow lands on the Paper Planter - the
 ;title is checked anyway. One click crafts exactly one, and the button turns
 ;from green "Craft Item" to red "Capacity Exceeded" at the 100 cap, which is
-;the stop signal: nothing has to be counted. Returns the number crafted.
+;the stop signal: nothing has to be counted. Returns 1 when the stock went up
+;or was found full, 0 when the trip left it as it was.
 ;The prompt banners are translucent - whatever stands behind them shows through,
 ;and the same prompt differs by 70 per channel between two walls - so they are
 ;not matched at all. The E box beside them is fixed, and the shop's own controls
@@ -24911,8 +24939,10 @@ ba_restockPaperPlanters(){
 	Click
 	Sleep 800
 
+	;the picture is always kept: 3 of the Red's last 7 trips (12 November to 9
+	;December) ended here, and none of them left one to say what was on screen
 	if (nm_imgSearch("proshop_paperplanter.png", 30, "highright")[1] != 0) {
-		nm_setStatus("Error", "Paper Planter not found in the Pro Shop" ba_dumpProShopScreen("title"))
+		nm_setStatus("Error", "Paper Planter not found in the Pro Shop" ba_dumpProShopScreen("title", 1))
 		ba_leaveProShop()
 		return 0
 	}
@@ -24990,15 +25020,15 @@ ba_restockPaperPlanters(){
 		msg := (crafted = 0) ? "Crafted nothing"
 			: "Crafted only " crafted " Paper Planter" ((crafted = 1) ? "" : "s")
 		nm_setStatus((crafted = 0) ? "Error" : "Warning",
-			msg " and the stock is not full" ba_dumpProShopScreen("craft"))
+			msg " and the stock is not full" ba_dumpProShopScreen("craft", 1))
 		ba_leaveProShop()
-		return crafted
+		return (crafted > 0)
 	}
 	nm_setStatus((crafted = 0) ? "Full" : "Crafted", (crafted = 0)
 		? "Paper Planters already at capacity"
 		: crafted " Paper Planter" ((crafted = 1) ? "" : "s") " - stock now full")
 	ba_leaveProShop()
-	return crafted
+	return 1
 }
 ;Farming the token link the harvest leaves behind, after jln7_'s CHC script:
 ;walk a small square in an open field so the linked tokens are picked up one
