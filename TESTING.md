@@ -568,6 +568,8 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
       stock on 17 December) `loads`
 - [ ] out of Paper Planters, the macro restocks after one failed throw
       instead of throwing for hours `loads`
+- [ ] after a failed throw, no other throw until the next Pro Shop trip,
+      then one `loads`
 - [x] an empty slot's x0 over the dark spot under the field is not read,
       so the hotbar cannot say the stock is out: the Red's capture of 17
       December `test`: NoticeSelfTest

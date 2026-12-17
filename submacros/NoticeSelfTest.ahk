@@ -90,11 +90,11 @@ if (nm_OCR_Language() = "") {
 		Check(got = want, name ".png read as '" got "', wanted '" want "'")
 	}
 	;The Pro Shop on the Paper Planter: the right quarter of the top half the
-	;macro reads, from the Red's captures of 17 December (the picture of the
-	;name missed it) and of 25 August. The other shots have no shop: the
+	;macro reads, from the Red's captures of 17 December, 9:59 and 10:30 (the
+	;picture of the name missed both) and of 25 August. The other shots have no shop: the
 	;Blender's is a blue window full of words, and amulet.png has a Paper
 	;Planter in the ground, labelled "Paper Planter (100.0%)".
-	for name, want in Map("proshop_paper", 1, "proshop_paper_aug", 1, "nothing", 0, "blender_done", 0, "amulet", 0) {
+	for name, want in Map("proshop_paper", 1, "proshop_paper_1030", 1, "proshop_paper_aug", 1, "nothing", 0, "blender_done", 0, "amulet", 0) {
 		pBM := Gdip_CreateBitmapFromFile(shots "\" name ".png")
 		got := ext_proShopPaperIn(pBM)
 		Gdip_DisposeImage(pBM)

@@ -23284,8 +23284,11 @@ ba_planter(){
 	;stock up before the slot runs dry, and once a throw has failed
 	ba_coconutPaperRestock()
 	;refill the reserved Coconut (Paper) slot, so its one hour cycle is not
-	;held up behind the nectar optimisation below
-	if(CoconutPaperCheck && (PlanterName%CoconutPaperSlot%="none")) {
+	;held up behind the nectar optimisation below. After a failed throw, the
+	;next one waits for the Pro Shop trip: on 17 December the Red threw from an
+	;empty slot every 1.7 minutes between two trips half an hour apart.
+	if(CoconutPaperCheck && (PlanterName%CoconutPaperSlot%="none")
+		&& !(CoconutPaperRestock && ba_coconutPaperThrowFailed())) {
 		if (ba_placeCoconutPaper())
 			ba_coconutPaperRecordPlant()
 	}
@@ -24853,8 +24856,8 @@ ba_leaveProShop(){
 	nm_Reset()
 }
 ;Stock up at the Pro Shop when ext_paperRestockDue says so. The count of
-;planters placed, and a failed throw, are only cleared once a trip has brought
-;the stock up or found it full. On 5 and 9 December the trip failed ("Paper
+;planters placed is only cleared once a trip has brought the stock up or
+;found it full. On 5 and 9 December the trip failed ("Paper
 ;Planter not found in the Pro Shop") and the count was started again all the
 ;same; on 17 December the stock ran out at 4:57 with the macro none the wiser,
 ;and it threw from an empty slot for four and a half hours. The hotbar's x0
@@ -24868,9 +24871,11 @@ ba_coconutPaperRestock(){
 	if !ext_paperRestockDue(CoconutPaperPlaced, CoconutPaperRestockEvery, ba_coconutPaperThrowFailed(), tried, nowUnix())
 		return
 	tried := nowUnix()
+	;one throw is allowed after every trip, whatever came of it: a throw that
+	;failed for some other reason must not wait on the shop for ever
+	ba_coconutPaperThrowFailed(0)
 	if !ba_restockPaperPlanters()
 		return
-	ba_coconutPaperThrowFailed(0)
 	CoconutPaperPlaced := 0
 	IniWrite 0, "settings\nm_config.ini", "Planters", "CoconutPaperPlaced"
 }
