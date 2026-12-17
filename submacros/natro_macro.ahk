@@ -24939,9 +24939,8 @@ ba_restockPaperPlanters(){
 	Click
 	Sleep 800
 
-	;the picture is always kept: 3 of the Red's last 7 trips (12 November to 9
-	;December) ended here, and none of them left one to say what was on screen
-	if (nm_imgSearch("proshop_paperplanter.png", 30, "highright")[1] != 0) {
+	;the picture is always kept, so a miss shows what was on screen instead
+	if !ext_proShopPaper() {
 		nm_setStatus("Error", "Paper Planter not found in the Pro Shop" ba_dumpProShopScreen("title", 1))
 		ba_leaveProShop()
 		return 0

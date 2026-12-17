@@ -190,6 +190,55 @@ ext_amuletPromptIn(pBM, &keep := "", &replace := "") {
 	keep := k, replace := r
 	return 1
 }
+;Is the Pro Shop showing the Paper Planter? Its name heads the panel on the
+;right. Natro's way, a picture of the name (proshop_paperplanter.png), is
+;tried first, but the name is smoothed text that lands a fraction of a pixel
+;apart from one opening to the next: on 17 December the l of Planter came out
+;2 px wide instead of 3 and the rest one pixel over, the item right on screen
+;(the user's word), and the trip gave up. 4 of the Red's last 8 trips, 12
+;November to 17 December, ended that way. The right quarter of the top half
+;is then read with OCR.
+ext_proShopPaper() {
+	global windowX, windowY, windowWidth, windowHeight
+	local pBM, found
+
+	if (nm_imgSearch("proshop_paperplanter.png", 30, "highright")[1] = 0)
+		return 1
+	GetRobloxClientPos()
+	if (windowWidth <= 0)
+		return 0
+	pBM := Gdip_BitmapFromScreen(windowX + windowWidth * 3 // 4 "|" windowY
+		. "|" windowWidth - windowWidth * 3 // 4 "|" windowHeight // 2)
+	found := ext_proShopPaperIn(pBM)
+	Gdip_DisposeImage(pBM)
+	return found
+}
+;The same, from a bitmap: a line that is the name, two letters of slack, and
+;a line that is its price, figures and the word Honey ("25,000 Honey"). The
+;name alone is not enough: a planter in the ground is labelled "Paper Planter
+;(100.0%)", and OCR read that label as "Paper Planier" and nothing more
+;(amulet.png). The description speaks of planters too.
+ext_proShopPaperIn(pBM) {
+	local invert, result, line, word, text, name, price
+
+	for invert in [0, 1] {
+		if !(result := nm_OCR_FromBitmap(pBM, 2, invert))
+			return 0
+		name := 0, price := 0
+		for line in result.Lines {
+			text := ""
+			for word in line.Words
+				text .= word.Text
+			if (nm_OCR_Distance("paperplanter", nm_OCR_Norm(text)) <= 2)
+				name := 1
+			else if (RegExMatch(text, "\d") && (nm_OCR_Distance("honey", nm_OCR_Norm(text)) <= 1))
+				price := 1
+		}
+		if (name && price)
+			return 1
+	}
+	return 0
+}
 ;The amulet's name in that window - "King Beetle Amulet" - or "" when it
 ;cannot be read. It is what an answer from Discord is held to: an answer
 ;given for one amulet must never click another. The window's own header,

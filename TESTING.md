@@ -571,8 +571,13 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
 - [x] an empty slot's x0 over the dark spot under the field is not read,
       so the hotbar cannot say the stock is out: the Red's capture of 17
       December `test`: NoticeSelfTest
-- [ ] why the Pro Shop did not show the Paper Planter on 12 November, 5
-      and 9 December: the picture is now always kept `untested`
+- [x] the Pro Shop's Paper Planter is known by its name read with OCR when
+      the picture of the name misses: the Red's captures of 17 December
+      (the l of Planter a pixel narrower) and 25 August; no shop, the
+      Blender's window and a planter's own label are not taken for it
+      `test`: NoticeSelfTest
+- [ ] the shop on another item is not taken for the Paper Planter
+      `untested`: no capture of one
 
 ### The whole item menu, read
 
