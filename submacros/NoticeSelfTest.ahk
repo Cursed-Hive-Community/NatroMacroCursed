@@ -100,6 +100,21 @@ if (nm_OCR_Language() = "") {
 		Gdip_DisposeImage(pBM)
 		Check(got = want, name ".png: the Paper Planter's name read " (got ? "" : "not ") "seen, wanted " (want ? "seen" : "none"))
 	}
+	;The Pro Shop's button by its colour, beside the left arrow: the Red's
+	;capture of 10:49 on 17 December, where the picture of the button missed
+	;it, and the same with proshop_full.png pasted over it - made up, as no
+	;capture of a full stock is kept. The button's edge is at 64, 47.
+	for name, want in Map("proshop_craft_green", "craft 138 47", "proshop_craft_red", "full 151 50") {
+		pBM := Gdip_CreateBitmapFromFile(shots "\" name ".png")
+		bx := by := 0
+		got := ext_proShopButton(pBM, 71, 41, &bx, &by)
+		got := (got = "") ? "" : got " " bx " " by
+		Gdip_DisposeImage(pBM)
+		Check(got = want, name ".png: the button read as '" got "', wanted '" want "'")
+	}
+	pBM := Gdip_CreateBitmapFromFile(shots "\nothing.png")
+	Check(ext_proShopButton(pBM, 20, 20) = "", "nothing.png: no shop button")
+	Gdip_DisposeImage(pBM)
 	;amulet.png is the strip nm_AmuletPrompt captures, from a user's screen with
 	;a Diamond Shell Amulet left to choose. Keep Old spans 118-278 by 598-645,
 	;Replace 298-458 on the same rows: a click 10 px in from the point found

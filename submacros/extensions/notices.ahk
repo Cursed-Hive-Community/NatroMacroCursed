@@ -239,6 +239,34 @@ ext_proShopPaperIn(pBM) {
 	}
 	return 0
 }
+;The Pro Shop's button, by its colour: 1b772b while it can still craft,
+;c9271c once the stock is full. Natro's way, pictures of the button
+;(proshop_craft.png, proshop_full.png), took its words along, and the words
+;land a fraction of a pixel apart from one opening to the next, as the name
+;above does: at 10:49 on 17 December 387 of the picture's 6,270 pixels were
+;off, the green button in plain sight, and the trip "crafted nothing". The
+;colours are flat, so a 12 px square of either is looked for in the row of
+;the left arrow (ax, ay, its top left in pBM, matched exactly), out to 330 px
+;past it. Returns "craft" or "full" with x, y the square's top left - 7 px
+;right of the button's edge and on its top row - or "".
+ext_proShopButton(pBM, ax, ay, &x := 0, &y := 0) {
+	static needles := 0
+	local G, kind, colour, pos, w := Gdip_GetImageWidth(pBM), h := Gdip_GetImageHeight(pBM)
+
+	if !needles {
+		needles := Map()
+		for kind, colour in Map("craft", 0xff1b772b, "full", 0xffc9271c) {
+			needles[kind] := Gdip_CreateBitmap(12, 12), G := Gdip_GraphicsFromImage(needles[kind])
+			Gdip_GraphicsClear(G, colour), Gdip_DeleteGraphics(G)
+		}
+	}
+	for kind in ["craft", "full"]
+		if (Gdip_ImageSearch(pBM, needles[kind], &pos, ax + 30, Max(0, ay - 20), Min(w, ax + 330), Min(h, ay + 72), 8) = 1) {
+			x := Integer(StrSplit(pos, ",")[1]), y := Integer(StrSplit(pos, ",")[2])
+			return kind
+		}
+	return ""
+}
 ;The amulet's name in that window - "King Beetle Amulet" - or "" when it
 ;cannot be read. It is what an answer from Discord is held to: an answer
 ;given for one amulet must never click another. The window's own header,

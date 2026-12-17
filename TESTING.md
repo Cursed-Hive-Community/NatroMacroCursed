@@ -580,6 +580,12 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
       `test`: NoticeSelfTest
 - [ ] the shop on another item is not taken for the Paper Planter
       `untested`: no capture of one
+- [x] the shop's button found by its colour beside the left arrow, green
+      on the Red's capture of 17 December 10:49 (the picture of the button
+      missed it), red on the same with proshop_full.png pasted over it
+      `test`: NoticeSelfTest
+- [ ] a real craft with the button found by colour, and a full stock seen
+      as full `untested`
 
 ### The whole item menu, read
 

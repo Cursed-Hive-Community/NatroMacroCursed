@@ -24838,6 +24838,17 @@ ba_coconutPaperCanCraft(x, y){
 	}
 	return 0
 }
+;The shop's button beside the left arrow at arrowX, arrowY (client
+;coordinates): "craft", "full" or "", with bx, by its top left.
+ba_proShopButton(arrowX, arrowY, &bx := 0, &by := 0){
+	global windowX, windowY, windowWidth, windowHeight
+	local pBM, kind
+	GetRobloxClientPos()
+	pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+	kind := ext_proShopButton(pBM, arrowX, arrowY, &bx, &by)
+	Gdip_DisposeImage(pBM)
+	return kind
+}
 ;Leaving is the same E prompt: it is done once the shop controls are gone.
 ba_leaveProShop(){
 	global SC_E
@@ -24892,6 +24903,7 @@ ba_coconutPaperRestock(){
 ba_restockPaperPlanters(){
 	global SC_E
 	local searchRet, inside, atCapacity, btnX, btnY, pxX, pxY, msg, made, crafted := 0
+	local arrowX, arrowY, button, bx := 0, by := 0
 
 	nm_updateAction("Planters")
 	ba_gotoProShop()
@@ -24938,6 +24950,8 @@ ba_restockPaperPlanters(){
 		ba_leaveProShop()
 		return 0
 	}
+	;the button is looked for beside this arrow, which is matched exactly
+	arrowX := searchRet[2], arrowY := searchRet[3]
 	GetRobloxClientPos()
 	MouseMove windowX+searchRet[2]+18, windowY+searchRet[3]+26
 	Sleep 200
@@ -24969,19 +24983,18 @@ ba_restockPaperPlanters(){
 	Loop 8 {
 		if (A_Index > 1)
 			nm_setStatus("Retrying", "Paper Planter craft - the stock is not full yet")
-		;find it each round - searchRet still holds the arrow on the first pass
-		searchRet := nm_imgSearch("proshop_craft.png", 30, "low")
-		if (searchRet[1] != 0) {
+		;found each round by its colour (ext_proShopButton)
+		if ((button := ba_proShopButton(arrowX, arrowY, &bx, &by)) = "") {
 			Sleep 500
-			searchRet := nm_imgSearch("proshop_craft.png", 30, "low")
+			button := ba_proShopButton(arrowX, arrowY, &bx, &by)
 		}
 		made := 0
 		;a button that is not there is not a fault by itself: a full stock is
 		;exactly what replaces it, and the capacity check below is what says so
-		if (searchRet[1] = 0) {
+		if (button = "craft") {
 			GetRobloxClientPos()
-			btnX := windowX + searchRet[2] + 95, btnY := windowY + searchRet[3] + 16
-			pxX := windowX + searchRet[2] + 15, pxY := windowY + searchRet[3] + 8
+			btnX := windowX + bx + 91, btnY := windowY + by + 19
+			pxX := windowX + bx + 11, pxY := windowY + by + 11
 			MouseMove btnX, btnY
 			Sleep 150
 			;Put the pointer back on the button before every click. Click on its
@@ -25000,19 +25013,16 @@ ba_restockPaperPlanters(){
 			}
 			crafted += made
 		}
-		;the pointer has been parked on the button, whose hover shade is 36 off
-		;the template at a tolerance of 30, so step aside before asking anything
-		;of the image search - otherwise a stock that really is full reads as a
-		;fault
+		;the pointer has been parked on the button, whose hover shade is not its
+		;colour, so step aside before asking anything of it - otherwise a stock
+		;that really is full reads as a fault
 		MouseMove windowX+60, windowY+windowHeight//2
 		Sleep 300
 		;a green button gone can mean the cap is reached or that the materials
-		;have run out, and those deserve opposite treatment. Only a "Capacity
-		;Exceeded" actually recognised on screen counts as a full stock; anything
-		;else is a fault worth a picture. The file is checked first because
-		;nm_imgSearch kills the macro outright when an asset is missing.
-		atCapacity := (FileExist(A_WorkingDir "\nm_image_assets\proshop_full.png")
-			&& (nm_imgSearch("proshop_full.png", 30, "low")[1] = 0))
+		;have run out, and those deserve opposite treatment. Only the red
+		;"Capacity Exceeded" button seen on screen counts as a full stock;
+		;anything else is a fault worth a picture.
+		atCapacity := (ba_proShopButton(arrowX, arrowY) = "full")
 		if (atCapacity || (made = 0))
 			break
 	}
