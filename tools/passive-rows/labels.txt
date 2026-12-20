@@ -55,3 +55,4 @@ blue2	blue1220	HastePulser:25 XFlame:9 PassiveEmergencyCoconut:- Inspirecoconuts
 novmain	novmain	FocusPulser:9 PopStarIcon:2 PassiveEmergencyCoconut:- Inspirecoconuts:3 HastePulser:2 Coconuthaste:- Pstorm:2 GuidingStarIcon:cd=1:24 DiamondDrain:0 Bubblebomb:0 Combococonuts:34
 novred1	novred1	FocusPulser:3 ScorchingStarIcon:cd=38s Coconuthaste:- XFlame:7 HastePulser:3 PassiveEmergencyCoconut:- Inspirecoconuts:0 StarSaw:1
 novred2	novred2	FocusPulser:14 ScorchingStarIcon:3 Coconuthaste:- XFlame:0 HastePulser:7 PassiveEmergencyCoconut:cd=2:41 Inspirecoconuts:4 StarSaw:1
+guidcd314	guid1220b	FocusPulser:0 XFlame:15 Ignite:8 GuidingStarIcon:cd=3:14 HastePulser:17

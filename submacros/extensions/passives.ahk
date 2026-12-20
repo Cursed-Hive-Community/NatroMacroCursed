@@ -382,14 +382,15 @@ ext_passiveWhite(px, cx, cy, minDark := 0.45, &outlines := 0) {
 ;The salmon timer under an icon: glyphs left to right, each {colon} or {v},
 ;with the colon kept only between two glyphs and once - a red flower's dot at
 ;either end is not one. Features are the red channel, where the timer is
-;brightest against its own black outline.
-ext_passiveSalmonGlyphs(px, cx, cy) {
+;brightest against its own black outline - or, with salmon, how much redder
+;than green and blue it is, where a white or orange background is dark too.
+ext_passiveSalmonGlyphs(px, cx, cy, salmon := 0) {
 	b := ext_passiveBox(px, cx, cy), w := b.w, h := b.h, g := [], m := []
 	loop h {
 		y := b.y0 + A_Index - 1
 		loop w {
-			c := ext_passiveARGB(px, b.x0 + A_Index - 1, y)
-			g.Push((c >> 16) & 0xFF), m.Push(ext_passiveSalmon(c))
+			c := ext_passiveARGB(px, b.x0 + A_Index - 1, y), r := (c >> 16) & 0xFF
+			g.Push(salmon ? Max(0, r - Max((c >> 8) & 0xFF, c & 0xFF)) : r), m.Push(ext_passiveSalmon(c))
 		}
 	}
 	bl := []
@@ -479,21 +480,33 @@ ext_passiveNumber(px, cx, cy, a) {
 }
 ;The timer under an icon as text - "4:17" or "58s" - or "" when unsure. White
 ;digits are the same font and stand in for salmon ones that are missing.
+;
+;Read by the red channel first, then, if refused, by how salmon each pixel
+;is: on a white flower or an orange field the red channel fills a 3 out into
+;an 8, and the star's 3:14 went unread for over a minute on 20 December.
+;Over 36 labelled timers, each read without the examples of its own moment,
+;red alone reads 32, salmon alone 33 and refuses another, the two in turn 34;
+;none of the three is ever wrong. Both are compared with the same examples,
+;taken by the red channel: building a second set gave the same 34.
 ext_passiveTimerText(px, cx, cy, a) {
 	static refs := 0, from := 0
 	if (from != a)
 		refs := a.salmon.Clone(), refs.Push(a.white*), from := a
-	s := ""
-	for r in ext_passiveSalmonGlyphs(px, cx, cy) {
-		if r.HasProp("colon") {
-			s .= ":"
-			continue
+	for salmon in [0, 1] {
+		s := ""
+		for r in ext_passiveSalmonGlyphs(px, cx, cy, salmon) {
+			if r.HasProp("colon") {
+				s .= ":"
+				continue
+			}
+			if ((l := ext_passiveLabel(r.v, refs, 1200000)) = "")
+				continue 2
+			s .= l
 		}
-		if ((l := ext_passiveLabel(r.v, refs, 1200000)) = "")
-			return ""
-		s .= l
+		if (s != "")
+			return s
 	}
-	return s
+	return ""
 }
 ;Seconds from a timer's text, or "" when it has neither the m:ss nor the Ns
 ;shape - which catches most misreads before they become a number.

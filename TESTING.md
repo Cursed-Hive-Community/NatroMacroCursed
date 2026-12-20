@@ -903,18 +903,22 @@ extension self-test; nothing acts on them yet.
 ### Passive row reader
 
 `submacros/extensions/passives.ahk`, for the guid hop: the Guiding Star's
-charge, or its cooldown timer. `PassiveSelfTest` replays 54 rows cut from the
+charge, or its cooldown timer. `PassiveSelfTest` replays 55 rows cut from the
 user's captures (1300x669 to 2560x1440), each read with digit examples from
-other moments of play only. That is `wire` for the reading itself; nothing has
-read a live screen.
+other moments of play only. That is `wire` for the reading itself; one run
+on the guid's own PC is `real`.
 
-- [x] the row and its cooldowns: 54 of 54, one capture with no passives at
+- [x] the row and its cooldowns: 55 of 55, one capture with no passives at
       all included `wire`
-- [x] visible icons: 396 of 396 recognised `wire`
-- [x] numbers: 331 of 338, none wrong, 7 refused - a strip of white
+- [x] visible icons: 400 of 400 recognised `wire`
+- [x] numbers: 336 of 342, none wrong, 6 refused - a strip of white
       background read as a 1 was the one fault, fixed by asking for the
       digit's dark outline `wire`
-- [x] timers: 31 of 35, none wrong, 4 refused `wire`
+- [x] timers: 33 of 36, none wrong, 3 refused - a timer on a white flower
+      or an orange field is read a second time, by how salmon it is `wire`
+- [x] on the guid's own PC, 20 December: charge 101 read, then the star
+      fired and its cooldown was read at 285 and 116 s later at 170 `real`
+- [ ] a charge read with a 5, an 8 or a 9 in it, in the game
 - [x] the digits as the game draws them since some day between 3 and 13
       November, a 5 or an 8 a pixel taller: refused before, read now `wire`
 - [ ] an 8 in a capture of another moment than 20 December's: only one
@@ -922,8 +926,9 @@ read a live screen.
 - [x] the star at 241, whose number covers the bottom of its ring `wire`
 - [x] a star in cooldown read where it was last seen; with no memory, not
       guessed at `wire`
-- [ ] the same on a live capture of the Roblox window, while playing
-- [ ] the time one read takes in the game, against the macro's loop
+- [ ] the time one read takes in the game, against the macro's loop: 156
+      to 188 ms at 2560x1440, read every five seconds, measured by a test
+      script beside the macro, not inside it
 - [ ] a cooldown at either end of the row: no capture has one, and the
       reader does not return it - the star's is read from memory `wire` for
       the memory only
