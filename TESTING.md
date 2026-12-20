@@ -901,6 +901,16 @@ extension self-test; nothing acts on them yet.
       coordinator received them is not shown by that log
 - [ ] a guid whose reader says nothing for two minutes has it switched on
       again, and the log says so `loads`
+- [x] the landing notice is not seen by Natro's pictures of it: eight
+      stars fired on the guid's PC on 20 December, none was seen. At 50, the
+      pictures' tolerance, the small star misses 20 of its 196 pixels and
+      the words over a thousand `real`
+- [x] the landing notice read with OCR instead, found by its orange star on
+      the notice's blue: Bamboo in five captures a second apart, the five
+      seconds it shows, and nothing in 21 others; 15 to 78 ms a read
+      `wire`: NoticeSelfTest on four of them and one shrunk to 1920x1080
+- [ ] the landing read in the game, other fields than Bamboo, a real
+      1920x1080 screen, and a window smaller than that
 - [ ] the landing notice reaches the coordinator as GUIDING with the field,
       and nothing is typed in the chat `loads`
 - [ ] a guid in the reserve at the threshold cuts its gather short and waits

@@ -26,6 +26,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "%A_ScriptDir%\extensions\guidshots.ahk"
 #Include "%A_ScriptDir%\extensions\passives.ahk"
 #Include "%A_ScriptDir%\extensions\guidread.ahk"
+#Include "%A_ScriptDir%\extensions\guidlanding.ahk"
 SetWorkingDir A_ScriptDir "\.."
 
 if (A_Args.Length = 0)
@@ -387,7 +388,9 @@ nm_backpackPercentFilter(){
 nm_guidingStarDetect(){
 	static LastGuidDetected:=0, fieldnames := ["PineTree", "Stump", "Bamboo", "BlueFlower", "MountainTop", "Cactus", "Coconut", "Pineapple", "Spider", "Pumpkin", "Dandelion", "Sunflower", "Clover", "Pepper", "Rose", "Strawberry", "Mushroom"]
 
-	if (((AnnounceGuidingStar=0) && (GuidDataShots=0) && (GuidRead=0)) || (nowUnix()-LastGuidDetected<10))
+	;30 seconds rather than 10: the notice can be read for up to seven, and a
+	;star fires once in five minutes at most
+	if (((AnnounceGuidingStar=0) && (GuidDataShots=0) && (GuidRead=0)) || (nowUnix()-LastGuidDetected<30))
 		return
 
 	xi:=windowX+windowWidth//2
@@ -395,43 +398,47 @@ nm_guidingStarDetect(){
 	ww:=windowX+windowWidth
 	wh:=windowY+windowHeight
 
-	GSfound:=0
+	;Natro's pictures first, then the notice read with OCR - the pictures are of
+	;the old font and no longer match (see extensions\guidlanding.ahk)
+	landed:=""
 	Loop 2 {
 		try
 			result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*50 nm_image_assets\guiding_star_icon" A_Index ".png")
 		catch
 			return
 		if (result = 1) {
-			GSfound:=1
+			for value in fieldnames {
+				try
+					result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*50 nm_image_assets\guiding_star_" value ".png")
+				catch
+					return
+				if (result = 1) {
+					landed := value
+					break
+				}
+			}
 			break
 		}
 	}
-
-	if(GSfound){
-		for value in fieldnames {
-			try
-				result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*50 nm_image_assets\guiding_star_" value ".png")
-			catch
-				return
-			if (result = 1) {
-				;the chat announcement only when it is the one asked for
-				if (AnnounceGuidingStar && WinExist("natro_macro ahk_class AutoHotkey")) {
-					Send_WM_COPYDATA(value, "natro_macro ahk_class AutoHotkey", 1)
-					LastGuidDetected := nowUnix()
-				}
-				if GuidDataShots {
-					ext_guidShots(value)
-					LastGuidDetected := nowUnix()
-				}
-				;a guid tells the fleet where its star landed, which decides whether
-				;it stays in the main server
-				if (GuidRead && WinExist("natro_macro ahk_class AutoHotkey")) {
-					Send_WM_COPYDATA(value, "natro_macro ahk_class AutoHotkey", 4)
-					LastGuidDetected := nowUnix()
-				}
-				break
-			}
-		}
+	if (landed = "")
+		landed := ext_guidLanding()
+	if (landed = "")
+		return
+	value := landed
+	;the chat announcement only when it is the one asked for
+	if (AnnounceGuidingStar && WinExist("natro_macro ahk_class AutoHotkey")) {
+		Send_WM_COPYDATA(value, "natro_macro ahk_class AutoHotkey", 1)
+		LastGuidDetected := nowUnix()
+	}
+	if GuidDataShots {
+		ext_guidShots(value)
+		LastGuidDetected := nowUnix()
+	}
+	;a guid tells the fleet where its star landed, which decides whether
+	;it stays in the main server
+	if (GuidRead && WinExist("natro_macro ahk_class AutoHotkey")) {
+		Send_WM_COPYDATA(value, "natro_macro ahk_class AutoHotkey", 4)
+		LastGuidDetected := nowUnix()
 	}
 }
 

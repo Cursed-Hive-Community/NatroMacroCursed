@@ -21,6 +21,12 @@ OnError(SelfTestError)
 ;checked by itself too, the trap first: "planteris" is one letter from
 ;"planters", and a placed planter must not pass for a full set.
 ;
+;The guiding star's landing notice: guiding_bamboo.png and _late are the
+;lower right quarter of a guid's screen at 2560x1440 on 20 December, one and
+;three seconds after the star fired; guiding_none.png the second before. The
+;_1920 one is the same screen shrunk to 1920x1080 - made up, to show the size
+;does not matter; the game's own drawing at that size is not captured.
+;
 ;The Blender's window too: blender_done.png is what nm_Blender captures of a
 ;finished batch, from the user's screen, left open by the macro.
 ;blender_busy.png is the same with the button painted red - made up, as no
@@ -32,6 +38,7 @@ OnError(SelfTestError)
 #Include "Gdip_ImageSearch.ahk"
 #Include "Roblox.ahk"
 #Include "%A_ScriptDir%\extensions\notices.ahk"
+#Include "%A_ScriptDir%\extensions\guidlanding.ahk"
 #Include "%A_ScriptDir%\extensions\hotbar.ahk"
 #Include "%A_ScriptDir%\extensions\paperbar.ahk"
 #Include "%A_ScriptDir%\extensions\inventory.ahk"
@@ -57,6 +64,19 @@ Kind(["youcanonlyhaveplantersout"], "3planters", "3 planters, its digit gone")
 Kind(["youmustbestandinginafield"], "standing", "not in a field")
 Kind(["honey", "pollen"], "", "no notice")
 
+Landed(lines, want, what) {
+	local got := ext_guidLandingField(lines)
+	Check(got = want, what " (got '" got "')")
+}
+Landed(["357honeyfromstrawberryfield", "guidingstaronthebamboofield"], "Bamboo", "landing: the notice among others")
+Landed(["guidinstaronthebamboofield"], "Bamboo", "landing: a letter lost, as OCR read it")
+Landed(["vguidinstaronthebamboofield"], "Bamboo", "landing: and with junk before it")
+Landed(["guidingstaronthepinetreeforest"], "PineTree", "landing: Pine Tree is not Pineapple")
+Landed(["guidingstaronthepineapplepatch"], "Pineapple", "landing: nor Pineapple Pine Tree")
+Landed(["guidingstaronthebamboofield", "guidingstaronthebamboofield"], "Bamboo", "landing: the same field twice is one")
+Landed(["scorchingstaronthebamboofield"], "", "landing: another star's notice is not it")
+Landed(["357honeyfromstrawberryfield"], "", "landing: a field named in another notice is not it")
+
 OcrLines(texts*) {
 	local out := [], t
 	for t in texts
@@ -81,6 +101,13 @@ if (nm_OCR_Language() = "") {
 		got := ext_planterNoticeIn(pBM)
 		Gdip_DisposeImage(pBM)
 		Check(got = want, name ".png read as '" got "', wanted '" want "'")
+	}
+	for name, want in Map("guiding_bamboo", "Bamboo", "guiding_bamboo_late", "Bamboo", "guiding_bamboo_1920", "Bamboo"
+		, "guiding_none", "", "already", "", "nothing", "") {
+		pBM := Gdip_CreateBitmapFromFile(shots "\" name ".png")
+		t0 := A_TickCount, got := ext_guidLandingIn(pBM), ms := A_TickCount - t0
+		Gdip_DisposeImage(pBM)
+		Check(got = want, name ".png: the landing read as '" got "', wanted '" want "' (" ms " ms)")
 	}
 	for name, want in Map("blender_done", "done 1", "blender_busy", "busy 1", "blender_none", " 0") {
 		pBM := Gdip_CreateBitmapFromFile(shots "\" name ".png")

@@ -53,8 +53,8 @@ COVER_natro="submacros/natro_macro.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/
 COVER_fleet="submacros/Fleet.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk lib/FleetHop.ahk"
 COVER_sockettest="submacros/SocketSelfTest.ahk lib/Socket.ahk"
 COVER_fleettest="submacros/FleetSelfTest.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/Fleet.ahk"
-COVER_background="submacros/background.ahk submacros/extensions/guidshots.ahk submacros/extensions/passives.ahk submacros/extensions/guidread.ahk"
-COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk submacros/extensions/inventory.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk"
+COVER_background="submacros/background.ahk submacros/extensions/guidshots.ahk submacros/extensions/passives.ahk submacros/extensions/guidread.ahk submacros/extensions/guidlanding.ahk"
+COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk submacros/extensions/guidlanding.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk submacros/extensions/inventory.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk"
 # the real background.ahk, started as natro_macro starts it, with no Roblox
 COVER_guidreadtest="submacros/GuidReadSelfTest.ahk submacros/background.ahk submacros/extensions/guidread.ahk submacros/extensions/passives.ahk submacros/extensions/guidshots.ahk"
 COVER_passivetest="submacros/PassiveSelfTest.ahk submacros/extensions/passives.ahk submacros/extensions/guidread.ahk"
