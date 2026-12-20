@@ -36,6 +36,7 @@ OnError(SelfTestError)
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
 #Include "%A_ScriptDir%\extensions\passives.ahk"
+#Include "%A_ScriptDir%\extensions\guidread.ahk"
 
 lines := [], failed := 0
 pToken := Gdip_Startup()
@@ -59,6 +60,26 @@ if ObjHasValue(A_Args, "/build") {
 	FileAppend examples.Length " examples written`n", "*"
 	ExitApp 0
 }
+
+;what is passed on to the fleet, from reads five seconds apart
+Told(state, reads*) {
+	local was := 0, now, v, out := ""
+	for v in reads {
+		if (v = "")
+			continue
+		now := {state: state, value: v, at: 1000 + 5 * A_Index}
+		out .= (ext_guidAgrees(was, now) ? v : "-") " ", was := now
+	}
+	return Trim(out)
+}
+Check(Told("charge", 120, 122, 125) = "- 122 125", "a charge going up is passed on")
+Check(Told("charge", 40, 40) = "- 40", "and one standing still")
+Check(Told("charge", 123, 193, 124, 126) = "- - - 126", "a digit read wrong is not")
+Check(Told("charge", 120, "", "", 125) = "- 125", "two reads refused between do not matter")
+Check(Told("cooldown", 257, 252, 247) = "- 252 247", "a cooldown counting down is passed on")
+Check(Told("cooldown", 257, 152, 147) = "- - 147", "one that jumps is not")
+Check(!ext_guidAgrees({state: "charge", value: 249, at: 0}, {state: "cooldown", value: 249, at: 5}), "a charge does not bear out a cooldown")
+Check(!ext_guidAgrees({state: "charge", value: 100, at: 0}, {state: "charge", value: 101, at: 31}), "nor a read half a minute old")
 
 outl := []
 tally := Map("slots", 0, "icons", 0, "iconsBad", 0, "num", 0, "numBad", 0, "numNone", 0

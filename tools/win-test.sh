@@ -57,7 +57,7 @@ COVER_background="submacros/background.ahk submacros/extensions/guidshots.ahk su
 COVER_noticetest="submacros/NoticeSelfTest.ahk submacros/extensions/notices.ahk submacros/extensions/hotbar.ahk submacros/extensions/paperbar.ahk submacros/extensions/inventory.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk"
 # the real background.ahk, started as natro_macro starts it, with no Roblox
 COVER_guidreadtest="submacros/GuidReadSelfTest.ahk submacros/background.ahk submacros/extensions/guidread.ahk submacros/extensions/passives.ahk submacros/extensions/guidshots.ahk"
-COVER_passivetest="submacros/PassiveSelfTest.ahk submacros/extensions/passives.ahk"
+COVER_passivetest="submacros/PassiveSelfTest.ahk submacros/extensions/passives.ahk submacros/extensions/guidread.ahk"
 COVER_exttest="submacros/ExtensionSelfTest.ahk submacros/extensions/goals.ahk lib/FleetHop.ahk lib/FleetProtocol.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/extensions/boostlease.ahk submacros/extensions/interrupts.ahk submacros/extensions/blender.ahk"
 # the bench runs its own wiring check - tools/bench-selfcheck.txt, which the
 # bench loads and runs because it accepts a file of commands as an argument

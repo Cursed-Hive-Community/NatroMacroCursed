@@ -883,8 +883,11 @@ extension self-test; nothing acts on them yet.
       `GuidReadSelfTest` runs the real `background.ahk` with no Roblox, red
       first. That `natro_macro` passes the role when it starts
       `background.ahk` is `loads` only
+- [x] a read is passed on when the one before bears it out: a charge going
+      up, a cooldown counting down with the clock. The two had to be equal
+      before, so no cooldown was ever passed on `wire`: PassiveSelfTest
 - [ ] on a guid, background.ahk reads the star every five seconds and the
-      coordinator sees CHARGE once two reads agree `loads`
+      coordinator sees CHARGE `loads`
 - [ ] a star not read for a minute is said in `fleet_macro.log`, with why
       (`unseen`, `unread charge`, `unread cooldown`, `unread error`), and the
       strip that was searched is kept as `settings\guid_read_missed_N.png`
