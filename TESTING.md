@@ -928,7 +928,17 @@ on the guid's own PC is `real`.
       the star's 3:50, which the test cannot read without it `wire`
 - [x] on the guid's own PC, 20 December: charge 101 read, then the star
       fired and its cooldown was read at 285 and 116 s later at 170 `real`
-- [ ] a charge read with a 5, an 8 or a 9 in it, in the game
+- [x] a charge read with a 5, an 8 or a 9 in it, in the game `real`: a
+      reader beside the macro on the guid's PC, 20 December, every five
+      seconds for 25 minutes, two charges and two cooldowns. Charge 123 of
+      144 reads, 85 distinct values from 0 to 248. 57 reads have a 5, an 8
+      or a 9; the examples from before that day read 18 of them.
+      Cooldown 98 of 134
+- [ ] one wrong read in that run: 22 where the charge was about 220, by
+      both sets of examples, a digit lost. Not passed on: a charge going
+      down is not borne out (ext_guidAgrees). Its picture was not kept, so
+      the cause is not known; a third digit is not near the edge of the box
+      in any capture (35 of 41 at most)
 - [x] the digits as the game draws them since some day between 3 and 13
       November, a 5 or an 8 a pixel taller: refused before, read now `wire`
 - [ ] an 8 in a capture of another moment than 20 December's: only one
