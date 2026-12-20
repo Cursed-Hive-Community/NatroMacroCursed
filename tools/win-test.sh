@@ -66,16 +66,19 @@ COVER_bench="submacros/FleetBench.ahk tools/bench-selfcheck.txt lib/Socket.ahk l
 # and what it writes is read by a person, not checked against an answer
 COVER_uidump="submacros/FleetUiDump.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk submacros/extensions/fleet.ahk submacros/extensions/fleetstate.ahk lib/FleetHop.ahk"
 
+# the test drives the window's own handlers, on a folder it makes
+COVER_screenlab="submacros/ScreenLab.ahk submacros/ScreenLabSelfTest.ahk submacros/extensions/screenlab.ahk lib/nm_OCR.ahk"
+
 # the macro's side of the fleet, run for real: three stubs and the coordinators
 # they start. Twice - on one PC, and on two (the argument)
 COVER_election="submacros/FleetElectionTest.ahk submacros/FleetMacroStub.ahk lib/Socket.ahk lib/FleetProtocol.ahk lib/FleetSeal.ahk lib/FleetRoster.ahk lib/FleetServers.ahk lib/FleetHop.ahk submacros/Fleet.ahk submacros/extensions/fleet.ahk submacros/extensions/fleetstate.ahk"
 
 # entry point -> coverage var
-ENTRY_FILES="submacros/natro_macro.ahk:COVER_natro submacros/Fleet.ahk:COVER_fleet submacros/SocketSelfTest.ahk:COVER_sockettest submacros/FleetSelfTest.ahk:COVER_fleettest submacros/ExtensionSelfTest.ahk:COVER_exttest submacros/FleetBench.ahk:COVER_bench submacros/FleetUiDump.ahk:COVER_uidump submacros/PassiveSelfTest.ahk:COVER_passivetest submacros/background.ahk:COVER_background submacros/NoticeSelfTest.ahk:COVER_noticetest submacros/GuidReadSelfTest.ahk:COVER_guidreadtest submacros/FleetMacroStub.ahk:COVER_election submacros/FleetElectionTest.ahk:COVER_election"
+ENTRY_FILES="submacros/natro_macro.ahk:COVER_natro submacros/Fleet.ahk:COVER_fleet submacros/SocketSelfTest.ahk:COVER_sockettest submacros/FleetSelfTest.ahk:COVER_fleettest submacros/ExtensionSelfTest.ahk:COVER_exttest submacros/FleetBench.ahk:COVER_bench submacros/FleetUiDump.ahk:COVER_uidump submacros/PassiveSelfTest.ahk:COVER_passivetest submacros/background.ahk:COVER_background submacros/NoticeSelfTest.ahk:COVER_noticetest submacros/GuidReadSelfTest.ahk:COVER_guidreadtest submacros/FleetMacroStub.ahk:COVER_election submacros/FleetElectionTest.ahk:COVER_election submacros/ScreenLab.ahk:COVER_screenlab submacros/ScreenLabSelfTest.ahk:COVER_screenlab"
 # self-test -> name:script:diagfile:coverage var[:argument]
 # the fifth field is an argument the script takes before /quiet - only the
 # bench has one, because only the bench is driven by a file of commands
-TEST_SPECS="socket:submacros/SocketSelfTest.ahk:socket_diag.txt:COVER_sockettest fleet:submacros/FleetSelfTest.ahk:fleet_diag.txt:COVER_fleettest extensions:submacros/ExtensionSelfTest.ahk:extension_diag.txt:COVER_exttest bench:submacros/FleetBench.ahk:fleet_bench.txt:COVER_bench:tools/bench-selfcheck.txt passives:submacros/PassiveSelfTest.ahk:passive_diag.txt:COVER_passivetest notices:submacros/NoticeSelfTest.ahk:notice_diag.txt:COVER_noticetest guidread:submacros/GuidReadSelfTest.ahk:guidread_diag.txt:COVER_guidreadtest election-one-pc:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election election-two-pcs:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election:two"
+TEST_SPECS="socket:submacros/SocketSelfTest.ahk:socket_diag.txt:COVER_sockettest fleet:submacros/FleetSelfTest.ahk:fleet_diag.txt:COVER_fleettest extensions:submacros/ExtensionSelfTest.ahk:extension_diag.txt:COVER_exttest bench:submacros/FleetBench.ahk:fleet_bench.txt:COVER_bench:tools/bench-selfcheck.txt passives:submacros/PassiveSelfTest.ahk:passive_diag.txt:COVER_passivetest notices:submacros/NoticeSelfTest.ahk:notice_diag.txt:COVER_noticetest guidread:submacros/GuidReadSelfTest.ahk:guidread_diag.txt:COVER_guidreadtest election-one-pc:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election election-two-pcs:submacros/FleetElectionTest.ahk:election_diag.txt:COVER_election:two screenlab:submacros/ScreenLabSelfTest.ahk:screenlab_diag.txt:COVER_screenlab"
 
 # every owned file, for the full-run default
 ALL_FILES=(
@@ -97,6 +100,7 @@ ALL_FILES=(
   submacros/extensions/inventory.ahk lib/nm_InventorySearch.ahk lib/nm_OCR.ahk
   submacros/GuidReadSelfTest.ahk
   submacros/FleetMacroStub.ahk submacros/FleetElectionTest.ahk
+  submacros/ScreenLab.ahk submacros/ScreenLabSelfTest.ahk submacros/extensions/screenlab.ahk
 )
 
 # --- arguments --------------------------------------------------------------
@@ -185,7 +189,7 @@ if [ "$SYNC" -eq 1 ]; then
     scp -q -r -o LogLevel=ERROR nm_image_assets/passives/. "${VM_USER}@${VM_HOST}:${VM_REPO}/nm_image_assets/passives/"
     echo "   passive rows and assets copied"
   fi
-  if intersects "$COVER_noticetest"; then
+  if intersects "$COVER_noticetest $COVER_screenlab"; then
     scp -q -r -o LogLevel=ERROR tools/notice-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     scp -q -r -o LogLevel=ERROR tools/hive-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"
     scp -q -r -o LogLevel=ERROR tools/hotbar-shots "${VM_USER}@${VM_HOST}:${VM_REPO}/tools/"

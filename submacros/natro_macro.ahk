@@ -106,8 +106,15 @@ CloseScripts(hb:=0) {
 	if (exe_path32 != exe_path64)
 		list.Push(WinGetList("ahk_class AutoHotkey ahk_exe " exe_path64)*)
 	for hwnd in list
-		if !((hwnd = A_ScriptHwnd) || ((hb = 1) && A_Args.Has(2) && (hwnd = A_Args[2])))
+		if !((hwnd = A_ScriptHwnd) || ((hb = 1) && A_Args.Has(2) && (hwnd = A_Args[2])) || ext_keepsOpen(hwnd))
 			try WinClose "ahk_id " hwnd
+}
+;The Screen Lab outlives the macro: captures are marked with it stopped, and
+;it would lose its place at every Stop.
+ext_keepsOpen(hwnd) {
+	try
+		return (InStr(WinGetTitle("ahk_id " hwnd), "\submacros\ScreenLab.ahk") > 0)
+	return 0
 }
 DetectHiddenWindows 1
 CloseScripts(1)
@@ -11958,7 +11965,8 @@ nm_AdvancedGUI(init:=0){
 	;belongs with the other things here: nothing about it is for an ordinary
 	;session, it starts processes and listens on a port, and it is reached when
 	;something is already wrong.
-	MainGui.Add("Button", "x15 y196 w220 h24", "Fleet Test Bench").OnEvent("Click", ext_FleetBench)
+	MainGui.Add("Button", "x15 y196 w108 h24", "Fleet Test Bench").OnEvent("Click", ext_FleetBench)
+	MainGui.Add("Button", "x127 y196 w108 h24", "Screen Lab").OnEvent("Click", ext_ScreenLab)
 	if (init = 1)
 	{
 		TabCtrl.Choose("Advanced")
@@ -11970,6 +11978,20 @@ nm_AdvancedGUI(init:=0){
 		Remember that most of these settings are experimental and mainly intended for debugging and testing purposes!
 		)", "Advanced Settings", 0x40040 " T20"
 	}
+}
+;Captures of the game, regions marked on them, and what OCR reads there: its
+;own process, so that it never holds the macro up (extensions\screenlab.ahk).
+ext_ScreenLab(*) {
+	global exe_path64
+	DetectHiddenWindows 1
+	;already open: a second one would close the first, and lose its place
+	if WinExist(A_WorkingDir "\submacros\ScreenLab.ahk ahk_class AutoHotkey")
+		WinActivate "Screen Lab ahk_class AutoHotkeyGUI ahk_pid " WinGetPID()
+	else
+		try Run '"' exe_path64 '" /script "' A_WorkingDir '\submacros\ScreenLab.ahk"'
+		catch as e
+			MsgBox "The Screen Lab would not start.`n`n" e.Message, "Screen Lab", 0x40010 " Owner" MainGui.Hwnd
+	DetectHiddenWindows 0
 }
 DangerInfo(*) => MsgBox("
 	(

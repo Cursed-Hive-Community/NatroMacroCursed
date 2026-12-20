@@ -616,6 +616,27 @@ Basic or Auto in a Blender sub-tab of Collect/Kill.
 - [ ] any window size but 1920x1080, any other account's inventory
       `untested`
 
+### Screen Lab, for marking what a detection should read
+
+Advanced tab, Screen Lab. Its window stays open when the macro stops.
+
+- [x] regions, labels and captures are kept in `settings\screenlab`, a
+      `lab.json` cut short is put aside rather than written over, a new name
+      takes a region's labels along, and nothing is added past 1 GB `wire`:
+      ScreenLabSelfTest on the test PC
+- [x] a region is read ten ways (x1 to x5, plain and inverted), on one
+      capture or on every labelled one; "Craft Item" and "Paper Planter" are
+      right all ten ways on the Pro Shop's captures `wire`
+- [x] no control over another or past the edge at the smallest size, and the
+      window drawn to a picture and looked at `layout`
+- [x] the macro's own `CloseScripts` closes another script and leaves the
+      lab; asked for twice, it is the same one `wire`: by hand, once
+- [ ] Capture, F7 and the F8 burst on a real Roblox window, with the macro
+      playing and not disturbed `loads`
+- [ ] marking, moving and zooming with a real mouse `loads`: the handlers
+      are driven by the test, the messages that call them are not
+- [ ] a display scaled above 100% `untested`
+
 ### A search of the item menu that finds nothing
 
 - [x] a search that finds nothing writes the names it read, each view once,

@@ -44,6 +44,7 @@ OWNED = (["submacros/natro_macro.ahk",
           "submacros/PassiveSelfTest.ahk", "submacros/background.ahk",
           "submacros/NoticeSelfTest.ahk", "submacros/GuidReadSelfTest.ahk",
           "submacros/FleetMacroStub.ahk", "submacros/FleetElectionTest.ahk",
+          "submacros/ScreenLab.ahk", "submacros/ScreenLabSelfTest.ahk",
           "tools/InventoryRead.ahk"]
          + sorted(glob.glob("submacros/extensions/*.ahk")))
 
@@ -104,7 +105,7 @@ def cross_reference():
     # case insensitively, because AutoHotkey is: ba_getLastField and
     # ba_getlastfield are one name, and comparing them exactly invents a fault
     defined = {f.lower() for f in FUNC.findall(blob)}
-    ours = re.compile(r"\b(ext_\w+|fleet_\w+|sock_\w+|roster_\w+|ba_\w+)")
+    ours = re.compile(r"\b(ext_\w+|fleet_\w+|sock_\w+|roster_\w+|ba_\w+|lab_\w+)")
     out = []
     missing = sorted({n for n in ours.findall(blob)
                       if n.lower() not in defined
