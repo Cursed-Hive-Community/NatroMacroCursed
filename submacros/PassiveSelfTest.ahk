@@ -80,6 +80,9 @@ Check(Told("cooldown", 257, 252, 247) = "- 252 247", "a cooldown counting down i
 Check(Told("cooldown", 257, 152, 147) = "- - 147", "one that jumps is not")
 Check(!ext_guidAgrees({state: "charge", value: 249, at: 0}, {state: "cooldown", value: 249, at: 5}), "a charge does not bear out a cooldown")
 Check(!ext_guidAgrees({state: "charge", value: 100, at: 0}, {state: "charge", value: 101, at: 31}), "nor a read half a minute old")
+;a timer whose colon a green background swallowed
+Check(ext_passiveSeconds("350") = 230 && ext_passiveSeconds("3:50") = 230, "a timer read without its colon is still m:ss")
+Check(ext_passiveSeconds("385") = "" && ext_passiveSeconds("38") = "", "but not seconds past 59, nor two digits with no s")
 
 outl := []
 tally := Map("slots", 0, "icons", 0, "iconsBad", 0, "num", 0, "numBad", 0, "numNone", 0
@@ -112,7 +115,7 @@ for c in crops {
 			tally["tim"]++
 			if (got = "")
 				tally["timNone"]++
-			else if (got != want)
+			else if ((got != want) && (ext_passiveSeconds(got) != ext_passiveSeconds(want)))
 				tally["timBad"]++, lines.Push("      " c.name " slot " i ": timer " want " read as " got)
 			continue
 		}

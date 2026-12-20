@@ -891,10 +891,14 @@ extension self-test; nothing acts on them yet.
 - [x] a cooldown whose timer is not read still counts as no tokens: the
       fleet kept the last charge read before the star fired `wire`:
       ExtensionSelfTest, fleet_HopTokens
-- [ ] a star not read for a minute is said in `fleet_macro.log`, with why
+- [x] a star not read for a minute is said in `fleet_macro.log`, with why
       (`unseen`, `unread charge`, `unread cooldown`, `unread error`), and the
       strip that was searched is kept as `settings\guid_read_missed_N.png`
-      `loads`
+      `real`: three times on the guid's PC, 20 December, each picture
+      showing what was refused
+- [x] on a guid, natro_macro takes in the charge read, its cooldown, and
+      the charge from 1 again after it `real`: same run. That the
+      coordinator received them is not shown by that log
 - [ ] a guid whose reader says nothing for two minutes has it switched on
       again, and the log says so `loads`
 - [ ] the landing notice reaches the coordinator as GUIDING with the field,
@@ -906,19 +910,22 @@ extension self-test; nothing acts on them yet.
 ### Passive row reader
 
 `submacros/extensions/passives.ahk`, for the guid hop: the Guiding Star's
-charge, or its cooldown timer. `PassiveSelfTest` replays 55 rows cut from the
+charge, or its cooldown timer. `PassiveSelfTest` replays 56 rows cut from the
 user's captures (1300x669 to 2560x1440), each read with digit examples from
 other moments of play only. That is `wire` for the reading itself; one run
 on the guid's own PC is `real`.
 
-- [x] the row and its cooldowns: 55 of 55, one capture with no passives at
+- [x] the row and its cooldowns: 56 of 56, one capture with no passives at
       all included `wire`
 - [x] visible icons: 400 of 400 recognised `wire`
-- [x] numbers: 336 of 342, none wrong, 6 refused - a strip of white
+- [x] numbers: 342 of 346, none wrong, 4 refused - a strip of white
       background read as a 1 was the one fault, fixed by asking for the
       digit's dark outline `wire`
-- [x] timers: 33 of 36, none wrong, 3 refused - a timer on a white flower
-      or an orange field is read a second time, by how salmon it is `wire`
+- [x] timers: 33 of 37, none wrong, 4 refused - a timer on a white flower
+      or an orange field is read a second time, by how salmon it is; three
+      digits with no colon are m:ss `wire`
+- [ ] the timer's 0 as the game draws it now, a pixel wider: one example,
+      the star's 3:50, which the test cannot read without it `wire`
 - [x] on the guid's own PC, 20 December: charge 101 read, then the star
       fired and its cooldown was read at 285 and 116 s later at 170 `real`
 - [ ] a charge read with a 5, an 8 or a 9 in it, in the game

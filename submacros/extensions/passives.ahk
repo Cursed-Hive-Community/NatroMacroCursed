@@ -509,9 +509,11 @@ ext_passiveTimerText(px, cx, cy, a) {
 	return ""
 }
 ;Seconds from a timer's text, or "" when it has neither the m:ss nor the Ns
-;shape - which catches most misreads before they become a number.
+;shape - which catches most misreads before they become a number. The colon
+;is two dots a pixel wide, which a green background swallows: three digits
+;with no s can only be m:ss, as the star's 3:50 was on 20 December.
 ext_passiveSeconds(text) {
-	if RegExMatch(text, "^(\d+):(\d\d)$", &m)
+	if RegExMatch(text, "^(\d+):(\d\d)$", &m) || (RegExMatch(text, "^(\d)(\d\d)$", &m) && (m[2] < 60))
 		return m[1] * 60 + m[2]
 	if RegExMatch(text, "^(\d+)s$", &m)
 		return Integer(m[1])
