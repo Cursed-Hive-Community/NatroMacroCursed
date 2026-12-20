@@ -31,6 +31,22 @@
 
 ;The fields a guiding star can land on: Natro's fieldnamelist and its
 ;guiding_star_<field> notice images, the same seventeen.
+;What one read of a guid's star (ext_guidRead) says about its tokens: the
+;charge, 0 in the cooldown, when tokens do not count, or "" when it says
+;nothing. A cooldown whose timer could not be read is still a cooldown: the
+;star is gone from the row and a salmon timer stands where it was, only the
+;seconds are unknown, and the seconds are not used. Before 20 December it said
+;nothing, and the fleet kept the last charge read before the star fired - 240,
+;say - for as long as the timer went unread.
+fleet_HopTokens(text) {
+	local p := StrSplit(text, " ")
+
+	if ((p[1] = "charge") && (p.Length >= 2))
+		return fleet_Num(p[2])
+	if ((p[1] = "cooldown") || (text = "unread cooldown"))
+		return 0
+	return ""
+}
 fleet_HopFields() {
 	return ["Bamboo", "Blue Flower", "Cactus", "Clover", "Coconut", "Dandelion", "Mountain Top"
 		, "Mushroom", "Pepper", "Pine Tree", "Pineapple", "Pumpkin", "Rose", "Spider"

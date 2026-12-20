@@ -384,6 +384,11 @@ HopOut(f, rows*) {
 	for r in rows
 		f[r].server := ""
 }
+ExpectEq(fleet_HopTokens("charge 241"), 241, "hop tokens: a charge read is its count")
+ExpectEq(fleet_HopTokens("cooldown 170"), 0, "hop tokens: a cooldown is none")
+ExpectEq(fleet_HopTokens("unread cooldown"), 0, "hop tokens: and so is one whose timer was not read")
+ExpectEq(fleet_HopTokens("unread charge"), "", "hop tokens: a charge not read says nothing")
+ExpectEq(fleet_HopTokens("unseen"), "", "hop tokens: nor does a star not seen")
 ExpectEq(HopMoves(FullMain(HopPeer(7, "guid", "reserve", 210))), ""
 	, "hop: a ready guid waits for a free seat - nobody is pushed out for it")
 ExpectEq(HopMoves(HopFleet(HopPeer(1, "main", "main"), HopPeer(4, "guid", "reserve", 150))), ""

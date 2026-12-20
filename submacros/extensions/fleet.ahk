@@ -821,10 +821,10 @@ ext_fleetOnMove(frame) {
 ;--- a guid's charge ----------------------------------------------------------
 
 ;From background.ahk: "charge 123", "cooldown 257" or "unseen" - see
-;ext_guidRead. Told to the coordinator as tokens: the count, or 0 during the
-;cooldown, when tokens do not count. A star that cannot be seen - a menu over
-;the row, a moment of loading - says nothing, and the last count stands: a
-;guid ready to fire in the main is sent back to the reserve the moment its
+;ext_guidRead. Told to the coordinator as tokens (fleet_HopTokens): the count,
+;or 0 during the cooldown, read or not. A star that cannot be seen - a menu
+;over the row, a moment of loading - says nothing, and the last count stands:
+;a guid ready to fire in the main is sent back to the reserve the moment its
 ;charge drops below the threshold.
 ;
 ;It is written down all the same, once it has lasted a minute: a star that is
@@ -834,7 +834,7 @@ ext_fleetOnMove(frame) {
 ext_fleetSayCharge(text) {
 	global ext_fleetSock, ext_fleetMyCharge, ext_fleetChargeHeard
 	static kind := "", missedSince := 0, told := 0
-	local p := StrSplit(text, " ")
+	local p := StrSplit(text, " "), tokens := fleet_HopTokens(text)
 
 	ext_fleetChargeHeard := nowUnix()
 	if (p[1] = "nowindow")
@@ -848,12 +848,14 @@ ext_fleetSayCharge(text) {
 				. ") - the fleet takes it for not ready. What was looked at is kept in"
 				. " settings\guid_read_missed_N.png")
 		}
-		return 0
+		if (tokens = "")
+			return 0
+	} else {
+		if (told || (p[1] != kind))
+			ext_fleetNote("guiding star read: " text)
+		kind := p[1], missedSince := 0, told := 0
 	}
-	if (told || (p[1] != kind))
-		ext_fleetNote("guiding star read: " text)
-	kind := p[1], missedSince := 0, told := 0
-	ext_fleetMyCharge := (p[1] = "charge" && p.Length >= 2) ? fleet_Num(p[2]) : 0
+	ext_fleetMyCharge := tokens
 	if ext_fleetSock
 		sock_SendLine(ext_fleetSock, fleet_Frame("CHARGE", Map("tokens", ext_fleetMyCharge)))
 }

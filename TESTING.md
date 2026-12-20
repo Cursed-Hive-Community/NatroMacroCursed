@@ -888,6 +888,9 @@ extension self-test; nothing acts on them yet.
       before, so no cooldown was ever passed on `wire`: PassiveSelfTest
 - [ ] on a guid, background.ahk reads the star every five seconds and the
       coordinator sees CHARGE `loads`
+- [x] a cooldown whose timer is not read still counts as no tokens: the
+      fleet kept the last charge read before the star fired `wire`:
+      ExtensionSelfTest, fleet_HopTokens
 - [ ] a star not read for a minute is said in `fleet_macro.log`, with why
       (`unseen`, `unread charge`, `unread cooldown`, `unread error`), and the
       strip that was searched is kept as `settings\guid_read_missed_N.png`
