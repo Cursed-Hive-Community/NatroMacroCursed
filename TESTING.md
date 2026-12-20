@@ -903,18 +903,22 @@ extension self-test; nothing acts on them yet.
 ### Passive row reader
 
 `submacros/extensions/passives.ahk`, for the guid hop: the Guiding Star's
-charge, or its cooldown timer. `PassiveSelfTest` replays 47 rows cut from the
+charge, or its cooldown timer. `PassiveSelfTest` replays 54 rows cut from the
 user's captures (1300x669 to 2560x1440), each read with digit examples from
 other moments of play only. That is `wire` for the reading itself; nothing has
 read a live screen.
 
-- [x] the row and its cooldowns: 47 of 47, one capture with no passives at
+- [x] the row and its cooldowns: 54 of 54, one capture with no passives at
       all included `wire`
-- [x] visible icons: 340 of 340 recognised `wire`
-- [x] numbers: 291 of 291, none wrong - a strip of white background read as
-      a 1 was the one fault, fixed by asking for the digit's dark outline
-      `wire`
-- [x] timers: 29 of 32, none wrong, 3 refused `wire`
+- [x] visible icons: 396 of 396 recognised `wire`
+- [x] numbers: 331 of 338, none wrong, 7 refused - a strip of white
+      background read as a 1 was the one fault, fixed by asking for the
+      digit's dark outline `wire`
+- [x] timers: 31 of 35, none wrong, 4 refused `wire`
+- [x] the digits as the game draws them since some day between 3 and 13
+      November, a 5 or an 8 a pixel taller: refused before, read now `wire`
+- [ ] an 8 in a capture of another moment than 20 December's: only one
+      moment of play has the new one `loads`
 - [x] the star at 241, whose number covers the bottom of its ring `wire`
 - [x] a star in cooldown read where it was last seen; with no memory, not
       guessed at `wire`

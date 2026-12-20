@@ -330,7 +330,7 @@ ext_passiveOutline(b, dark, w, h) {
 ;of vanishing with it.
 ;
 ;Of what borders a digit, at least 0.45 is its dark outline: measured, every
-;digit of 291 labelled numbers is at 0.66 or more, and the two strips of white
+;digit of 338 labelled numbers is at 0.58 or more, and the two strips of white
 ;background that were read as a 1 are at 0.26 and 0.28.
 ext_passiveWhite(px, cx, cy, minDark := 0.45, &outlines := 0) {
 	b := ext_passiveBox(px, cx, cy), w := b.w, h := b.h, g := [], m := [], dk := []

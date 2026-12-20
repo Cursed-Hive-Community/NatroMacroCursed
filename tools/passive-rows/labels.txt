@@ -48,3 +48,10 @@ image2	image2	FocusPulser:26 GummyStarIcon:- XFlame:6 Ignite:14 HastePulser:29
 image3	image3	FocusPulser:26 GummyStarIcon:- XFlame:13 Ignite:5 HastePulser:0
 image4	image4	FocusPulser:29 GummyStarIcon:- XFlame:cd=11s Ignite:13 HastePulser:4
 imageWithAlotOfCapa	imageWithAlotOfCapa	FocusPulser:9 PopStarIcon:1 PassiveEmergencyCoconut:- Inspirecoconuts:2 HastePulser:11 Coconuthaste:- Pstorm:12 GuidingStarIcon:229 DiamondDrain:6 Bubblebomb:0 Combococonuts:14
+guid54	guid1220	FocusPulser:0 XFlame:13 Ignite:6 GuidingStarIcon:54 HastePulser:13
+guid61	guid1220	FocusPulser:0 XFlame:13 Ignite:6 GuidingStarIcon:61 HastePulser:13
+blue1	blue1220	HastePulser:25 XFlame:2 PassiveEmergencyCoconut:- Inspirecoconuts:4 ScorchingStarIcon:28 Coconuthaste:- Ignite:11 FocusPulser:2 Pstorm:7 StarSaw:0 Combococonuts:18
+blue2	blue1220	HastePulser:25 XFlame:9 PassiveEmergencyCoconut:- Inspirecoconuts:4 ScorchingStarIcon:28 Coconuthaste:- Ignite:2 FocusPulser:3 Pstorm:7 StarSaw:0 Combococonuts:18
+novmain	novmain	FocusPulser:9 PopStarIcon:2 PassiveEmergencyCoconut:- Inspirecoconuts:3 HastePulser:2 Coconuthaste:- Pstorm:2 GuidingStarIcon:cd=1:24 DiamondDrain:0 Bubblebomb:0 Combococonuts:34
+novred1	novred1	FocusPulser:3 ScorchingStarIcon:cd=38s Coconuthaste:- XFlame:7 HastePulser:3 PassiveEmergencyCoconut:- Inspirecoconuts:0 StarSaw:1
+novred2	novred2	FocusPulser:14 ScorchingStarIcon:3 Coconuthaste:- XFlame:0 HastePulser:7 PassiveEmergencyCoconut:cd=2:41 Inspirecoconuts:4 StarSaw:1
