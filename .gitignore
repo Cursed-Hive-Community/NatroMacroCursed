@@ -45,3 +45,12 @@ lib-cov
 /coverage
 /test/test-apps/*/dist
 MMScreenshots/*
+tools/vm.env
+
+# local-only working notes and skills, kept out of the shared repo
+/AGENTS.md
+/.claude/
+tools/pc.env
+# the zip updater's record of what it installed, and what it set aside
+.nm-install.json
+update-backup/
